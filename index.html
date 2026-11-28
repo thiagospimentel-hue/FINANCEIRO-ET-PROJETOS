@@ -1542,7 +1542,7 @@ function equipeGridHtml(obra,arr){
 
 // ===== Pagamento por média mensal (período + retenção final) =====
 const MES_ABREV=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
-function mediaPadrao(){ const i=hojeISO().slice(0,7); return {inicio:i,fim:mesDeslocar(i,5),meses:6,ret:10,dia:5,grupo:''}; }
+function mediaPadrao(){ const i=hojeISO().slice(0,7); return {inicio:i,fim:mesDeslocar(i,5),meses:6,ret:0,dia:5,grupo:''}; }
 function mesesPeriodo(a,b){ if(!a||!b) return 1; const [ya,ma]=a.split('-').map(Number), [yb,mb]=b.split('-').map(Number); return Math.max(1,Math.min(36,(yb-ya)*12+(mb-ma)+1)); }
 function mediaEtapas(cfg){
   const n=Math.max(1,Math.min(36,Math.round(+cfg.meses)||6)), ret=Math.max(0,Math.min(50,+cfg.ret||0)), dia=Math.max(1,Math.min(28,Math.round(+cfg.dia)||5));

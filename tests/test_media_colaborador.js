@@ -13,6 +13,7 @@ const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwrig
   await p.fill('.mcCfg[data-f="inicio"]','2026-11'); await p.press('.mcCfg[data-f="inicio"]','Tab'); await p.waitForTimeout(100);
   await p.fill('.mcCfg[data-f="fim"]','2027-02'); await p.press('.mcCfg[data-f="fim"]','Tab'); await p.waitForTimeout(100);
   await p.fill('.mcCfg[data-f="grupo"]','Grupo teste'); await p.press('.mcCfg[data-f="grupo"]','Tab'); await p.waitForTimeout(100);
+  await p.fill('.mcCfg[data-f="ret"]','10'); await p.press('.mcCfg[data-f="ret"]','Tab'); await p.waitForTimeout(100);
   T('resumo mostra total 20.000 e parcela 4.500', /20\.000,00/.test(await p.innerText('.servbox')) && /4\.500,00/.test(await p.innerText('.servbox')), await p.innerText('.servbox'));
   await p.click('.mcAplicar[data-m="media"]'); await p.waitForTimeout(200);
   const r=await p.evaluate(()=>DATA.obras.map(o=>({md:o.equipe[0].modelo||'',n:o.equipe[0].etapas.length,ini:o.equipe[0].media&&o.equipe[0].media.inicio,m:o.equipe[0].media&&o.equipe[0].media.meses})));
