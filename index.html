@@ -476,6 +476,8 @@ function xtraAdminCard(u){
     <p class="small">Adiantado <b>${fmt(sa.adiantado)}</b> · Descontado <b>${fmt(sa.descontado)}</b> · <b class="${sa.saldo>0.005?'neg':''}">Saldo a descontar ${fmt(sa.saldo)}</b></p>
     <div class="row-flex" style="flex-wrap:wrap;gap:6px;margin-bottom:6px;"><select id="adiTipo"><option value="adiantamento">Adiantamento concedido</option><option value="desconto">Desconto (abatimento)</option></select><input type="date" id="adiData" value="${hoje}"><input type="number" step="0.01" min="0" id="adiValor" placeholder="Valor R$" style="width:120px;"><input type="text" id="adiObs" placeholder="Observação (opcional)" style="width:220px;"><button class="btn" id="adiAdd" data-u="${uid}">Lançar</button></div>
     <div style="overflow-x:auto;"><table><tr><th>Data</th><th>Tipo</th><th class="num">Valor</th><th>Observação</th><th></th></tr>${adRows}</table></div>
+    <h3 style="margin:14px 0 4px;">Lançar tarefa extra para ${esc(u.nome)} <span class="small">(já entra aprovada e aparece na tela dele)</span></h3>
+    <div class="row-flex" style="flex-wrap:wrap;gap:6px;margin-bottom:6px;"><input type="text" id="xaObra" placeholder="Obra / projeto" maxlength="200" style="width:200px;"><input type="text" id="xaDesc" placeholder="Descrição da tarefa" maxlength="1000" style="width:260px;"><input type="date" id="xaData" value="${hoje}"><input type="number" step="0.01" min="0" id="xaValor" placeholder="Valor R$" style="width:120px;"><button class="btn" id="xaAdd" data-u="${uid}">Lançar tarefa extra</button></div>
     <h3 style="margin:14px 0 4px;">Tarefas extras / adicionais solicitadas <span class="small">${aReceberExtras>0?'· extras aprovados a pagar: <b>'+fmt(aReceberExtras)+'</b>':''}</span></h3>
     <div style="overflow-x:auto;"><table><tr><th>Data</th><th>Obra</th><th>Descrição</th><th class="num">Solicitado</th><th>Situação</th><th class="num">Aprovado</th><th class="num">A pagar</th><th></th></tr>${exRows}</table></div>
   </div>`;
@@ -511,6 +513,9 @@ function colabExtrasBind(){
 function xtraBind(){
   const rec=async(u)=>{ delete SB.xtra[u]; await xtraCarregar(u); xtraPendCarregar(true); };
   const run=async(u,fn)=>{ try{ await fn(); await rec(u); }catch(e){ alert('Não foi possível salvar: '+e.message); } };
+  const xaAdd=document.getElementById('xaAdd'); if(xaAdd) xaAdd.onclick=()=>{ const u=xaAdd.dataset.u; const desc=(document.getElementById('xaDesc').value||'').trim(); const v=parseFloat(document.getElementById('xaValor').value);
+    if(desc.length<3){ alert('Descreva a tarefa.'); return; } if(!(v>=0)){ alert('Informe o valor aprovado.'); return; }
+    run(u,async()=>{ await xtraRest('POST','colab_extras',{colaborador_id:u,obra_nome:(document.getElementById('xaObra').value||'').trim().slice(0,200),descricao:desc.slice(0,1000),valor_solicitado:Math.round(v*100)/100,valor_aprovado:Math.round(v*100)/100,status:'aprovado',data_tarefa:document.getElementById('xaData').value||hojeISO()}); logAcao('Tarefa extra lançada — '+colabNome(u)+' — '+fmt(v)); }); };
   const adiAdd=document.getElementById('adiAdd'); if(adiAdd) adiAdd.onclick=()=>{ const u=adiAdd.dataset.u; const v=parseFloat(document.getElementById('adiValor').value)||0; if(!(v>0)){ alert('Informe o valor.'); return; }
     const tipo=document.getElementById('adiTipo').value; const data=document.getElementById('adiData').value||hojeISO(); const obs=document.getElementById('adiObs').value.trim();
     run(u,async()=>{ await xtraRest('POST','colab_adiantamentos',{colaborador_id:u,tipo,data,valor:Math.round(v*100)/100,obs}); logAcao((tipo==='desconto'?'Desconto de adiantamento':'Adiantamento')+' — '+colabNome(u)+' — '+fmt(v)); }); };

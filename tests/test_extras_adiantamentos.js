@@ -28,6 +28,9 @@ const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwrig
   await p.fill('#adiValor','150'); await p.click('#adiAdd'); await p.waitForTimeout(200);
   const ac=await p.evaluate(()=>window.__calls.find(c=>c[0].includes('colab_adiantamentos')&&c[1]));
   T('lançar adiantamento envia POST', ac&&JSON.parse(ac[1]).valor===150&&JSON.parse(ac[1]).colaborador_id==='u1', ac);
+  await p.fill('#xaDesc','Projeto extra do Marcos'); await p.fill('#xaValor','800'); await p.click('#xaAdd'); await p.waitForTimeout(200);
+  const xa=await p.evaluate(()=>window.__calls.find(c=>c[0]==='/rest/v1/colab_extras'&&c[1]));
+  T('admin lança tarefa extra já aprovada (POST)', xa&&JSON.parse(xa[1]).status==='aprovado'&&JSON.parse(xa[1]).valor_aprovado===800&&JSON.parse(xa[1]).colaborador_id==='u1', xa);
   await p.click('.xtraDel'); await p.waitForTimeout(200);
   const dc=await p.evaluate(()=>window.__calls.find(c=>c[0].includes('colab_extras?id=eq.e9')&&c[1]===undefined));
   T('admin exclui solicitação (DELETE)', !!dc, dc);
