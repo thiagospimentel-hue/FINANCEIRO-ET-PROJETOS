@@ -16,6 +16,9 @@ const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwrig
   await p.fill('#xtraDesc','Revisão extra do projeto'); await p.fill('#xtraValor','400'); await p.click('#xtraEnviar'); await p.waitForTimeout(200);
   const call=await p.evaluate(()=>window.__calls.find(c=>c[0].includes('extra_criar')));
   T('chama extra_criar com os dados', call&&JSON.parse(call[1]).p_desc==='Revisão extra do projeto'&&JSON.parse(call[1]).p_valor===400, call);
+  const kp=await p.evaluate(()=>{ const q=comExtras(pagamentosDoColaborador('u1'),'u1'); return {total:q.total,aprovado:q.aprovado,pago:q.pago,saldo:q.saldo}; });
+  T('extra aprovado (400, pago 100) entra nos totais do colaborador', kp.total===1400&&kp.aprovado===400&&kp.pago===100&&kp.saldo===300, kp);
+  T('recebido da extra aparece em pagamentos recebidos', (await p.innerText('body')).includes('Tarefa extra — Ajuste extra'));
   T('lista mostra a solicitação aprovada', (await p.innerText('body')).includes('Ajuste extra'));
   // rascunho preservado quando a tela se atualiza sozinha (poll) enquanto digita
   await p.fill('#xtraDesc','texto longo que estava sendo digitado'); await p.focus('#xtraDesc');
@@ -28,7 +31,8 @@ const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwrig
     SB.xtra['u1']={extras:[{id:'e9',colaborador_id:'u1',obra_nome:'Obra Y',descricao:'Tarefa pendente',valor_solicitado:250,data_tarefa:'2026-11-28',status:'pendente',valor_aprovado:null,valor_pago:0,data_pagto:null,resposta:''}],adi:[{id:'a1',tipo:'adiantamento',data:'2026-11-20',valor:1000,obs:'vale'}]};
     window.__calls=[]; render(); });
   T('admin vê card com pendente e adiantamento', (await p.innerText('body')).includes('Tarefa pendente')&&(await p.innerText('body')).includes('Saldo a descontar'));
-  await p.evaluate(()=>{ SB.extrasPend={u1:1}; TAB='dashboard'; render(); });
+  await p.evaluate(()=>{ SB.extrasApr={u1:{apr:900,pago:200}}; const q=comExtras({total:0,aprovado:0,pago:0,saldo:0},'u1'); window.__q=q; SB.extrasPend={u1:1}; TAB='dashboard'; render(); });
+  T('admin: extras aprovados somam no total do colaborador', await p.evaluate(()=>window.__q.total===900&&window.__q.pago===200&&window.__q.saldo===700));
   T('banner de pendências no dashboard', (await p.innerText('body')).includes('aguardando sua análise'));
   await p.click('.xtraAbrir'); await p.waitForTimeout(100);
   T('clique no aviso abre o colaborador', await p.evaluate(()=>TAB==='colaboradores'&&SEL_COLAB==='u1'));

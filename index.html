@@ -433,7 +433,7 @@ function sbMontarLote(){
 }
 
 // ===== Tarefas extras (colaborador solicita, admin aprova) e adiantamentos (admin lança, colaborador vê) =====
-SB.xtra={}; SB.xtraLoading={}; SB.extrasPend={}; SB.extrasPendT=0;
+SB.xtra={}; SB.xtraLoading={}; SB.extrasPend={}; SB.extrasApr={}; SB.extrasPendT=0;
 const xBR=v=>(v===null||v===undefined||v==='')?'—':fmt(+v);
 const xSt={pendente:'Aguardando análise',aprovado:'Aprovada',recusado:'Recusada'};
 function adiantSaldo(ad){ let a=0,d=0; (ad||[]).forEach(x=>{ if(x.tipo==='desconto') d+=+x.valor||0; else a+=+x.valor||0; }); return {adiantado:a,descontado:d,saldo:Math.round((a-d)*100)/100}; }
@@ -449,10 +449,19 @@ async function xtraCarregar(uid){
 }
 async function xtraPendCarregar(forcar){
   if(SESSION.role!=='admin') return; const agora=Date.now(); if(!forcar&&agora-SB.extrasPendT<15000) return; SB.extrasPendT=agora;
-  try{ const r=await sbReq('/rest/v1/colab_extras?status=eq.pendente&select=id,colaborador_id'); if(!r.ok) return; const l=await r.json(); const m={}; l.forEach(x=>{ m[x.colaborador_id]=(m[x.colaborador_id]||0)+1; });
-    const antes=JSON.stringify(SB.extrasPend); SB.extrasPend=m; if(JSON.stringify(m)!==antes) syncRender(); }catch(e){}
+  try{ const r=await sbReq('/rest/v1/colab_extras?status=in.(pendente,aprovado)&select=id,colaborador_id,status,valor_aprovado,valor_pago'); if(!r.ok) return; const l=await r.json(); const m={}, ap={};
+    l.forEach(x=>{ if(x.status==='pendente') m[x.colaborador_id]=(m[x.colaborador_id]||0)+1; else { const a=ap[x.colaborador_id]=ap[x.colaborador_id]||{apr:0,pago:0}; const v=+x.valor_aprovado||0; a.apr+=v; a.pago+=Math.min(+x.valor_pago||0,v); } });
+    const antes=JSON.stringify([SB.extrasPend,SB.extrasApr]); SB.extrasPend=m; SB.extrasApr=ap; if(JSON.stringify([m,ap])!==antes) syncRender(); }catch(e){}
 }
 document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closest('.xtraAbrir'); if(!b||!b.dataset.u) return; SEL_COLAB=b.dataset.u; OPEN_COLAB=null; TAB='colaboradores'; render(); window.scrollTo(0,0); });
+// Tarefas extras aprovadas entram como valor a receber (contratado/aprovado) e o que foi pago entra no recebido
+function extrasTotais(uid){
+  let apr=0,pago=0;
+  if(SB.on&&SESSION.role==='colab'){ ((SB.ficha&&SB.ficha.extras)||[]).forEach(x=>{ if(x.status==='aprovado'){ apr+=+x.valorAprovado||0; pago+=Math.min(+x.valorPago||0,+x.valorAprovado||0); } }); }
+  else { const e=(SB.extrasApr||{})[uid]; if(e){ apr=e.apr; pago=e.pago; } }
+  return {apr,pago,saldo:Math.max(0,apr-pago)};
+}
+function comExtras(q,uid){ const e=extrasTotais(uid); if(!(e.apr>0)) return q; return Object.assign({},q,{total:q.total+e.apr,aprovado:q.aprovado+e.apr,pago:q.pago+e.pago,saldo:q.saldo+e.saldo}); }
 function xtraTotalPend(){ return Object.values(SB.extrasPend||{}).reduce((a,n)=>a+n,0); }
 function xtraBanner(){
   const ids=Object.keys(SB.extrasPend||{}); if(!ids.length) return '';
@@ -3386,7 +3395,7 @@ function colaboradoresView(){
     </div>`).join('') || '<p class="small">Nenhuma empresa cadastrada ainda.</p>';
   const selC=SEL_COLAB||OPEN_COLAB; if(selC&&!DATA.colaboradores.some(x=>x.id===selC)){ SEL_COLAB=null; OPEN_COLAB=null; }
   const rows=DATA.colaboradores.filter(u=>u.id===(SEL_COLAB||OPEN_COLAB)).map(u=>{
-    const {total,aprovado,pago,saldo,linhas}=pagamentosDoColaborador(u.id);
+    const {total,aprovado,pago,saldo,linhas}=comExtras(pagamentosDoColaborador(u.id),u.id);
     const linhasHtml=linhas.map(l=>{
       const aprov = l.tipo==='despesa' ? '<span class="small">despesa da obra</span>' : l.auto ? '<span class="small">✔ automática (média)</span>' : l.concluido
         ? `<label class="row-flex" style="gap:4px;flex-wrap:nowrap;"><input type="checkbox" class="aprovarEtapa" data-o="${esc(l.obraId)}" data-mi="${l.equipeIdx}" data-ei="${l.etapaIdx}" ${l.aprovado?'checked':''} ${l.baixas.length?'disabled title="Desfaça os pagamentos para alterar a aprovação"':''}><span class="small">${l.aprovado?'Aprovada':'Aprovar'}</span></label>`
@@ -3475,7 +3484,7 @@ function colaboradoresView(){
       </div></div>`;
   }).join('');
   const TOT_COLAB={total:0,aprovado:0,pago:0,saldo:0};
-  const lista=DATA.colaboradores.map(u=>{ const q=pagamentosDoColaborador(u.id); TOT_COLAB.total+=q.total; TOT_COLAB.aprovado+=q.aprovado; TOT_COLAB.pago+=q.pago; TOT_COLAB.saldo+=q.saldo; const temMedia=DATA.obras.some(o=>(o.equipe||[]).some(m=>m.colaboradorId===u.id&&m.modelo==='media'&&!m.inativo));
+  const lista=DATA.colaboradores.map(u=>{ const q=comExtras(pagamentosDoColaborador(u.id),u.id); TOT_COLAB.total+=q.total; TOT_COLAB.aprovado+=q.aprovado; TOT_COLAB.pago+=q.pago; TOT_COLAB.saldo+=q.saldo; const temMedia=DATA.obras.some(o=>(o.equipe||[]).some(m=>m.colaboradorId===u.id&&m.modelo==='media'&&!m.inativo));
     return `<tr class="colabLinha" data-u="${esc(u.id)}" data-q="${esc(((u.nome||'')+' '+(u.cargo||'')).toLowerCase())}" style="cursor:pointer;"><td><b>${esc(u.nome)}</b>${u.cargo?`<div class="small">${esc(u.cargo)}</div>`:''}</td><td class="small">${docTipoColab(u)==='recibo'?'recibo (associado)':'NF'}${temMedia?' · média':''}</td><td class="num">${fmt(q.total)}</td><td class="num">${fmt(q.aprovado)}</td><td class="num pos">${fmt(q.pago)}</td><td class="num ${q.saldo>0.005?'neg':''}"><b>${fmt(q.saldo)}</b></td><td><button class="btn secondary abrirColab" data-u="${esc(u.id)}">Abrir</button></td></tr>`; }).join('');
   const listaCard=`<div class="card"><div class="row-flex" style="justify-content:space-between;flex-wrap:wrap;gap:8px;"><h2 style="margin:0;">Colaboradores <span class="small">(${DATA.colaboradores.length})</span></h2>
       <input type="text" id="colabBusca" placeholder="Buscar colaborador…" value="${esc(COLAB_BUSCA)}" style="max-width:260px;"></div>
@@ -3556,7 +3565,7 @@ let FILTER_MEUS_OBRA='', FILTER_MEUS_SIT='';
 function grupoSit(sit){ return sit==='pendente'?'pendente':sit==='aguardando'?'aguardando':sit==='pago'?'pago':'receber'; }
 function colabPagamentosView(){
   const u=DATA.colaboradores.find(x=>x.id===SESSION.userId)||{nome:'',cargo:''};
-  const {total,aprovado,pago,saldo,linhas}=pagamentosDoColaborador(SESSION.userId);
+  const {total,aprovado,pago,saldo,linhas}=comExtras(pagamentosDoColaborador(SESSION.userId),SESSION.userId);
   const ini=(u.nome||'?').split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0].toUpperCase()).join('');
   const hora=new Date().getHours(); const saud=hora<12?'Bom dia':hora<18?'Boa tarde':'Boa noite';
   const pctPago=aprovado>0?Math.min(100,pago/aprovado*100):0;
@@ -3595,6 +3604,7 @@ function colabPagamentosView(){
     <tr><td><b>Total</b></td><td class="num"><b>${fmt(conf.reduce((a,r)=>a+r.dev,0))}</b></td><td class="num"><b>${fmt(conf.reduce((a,r)=>a+r.pago,0))}</b></td><td class="num"><b>${fmt(conf.reduce((a,r)=>a+r.dif,0))}</b></td><td></td><td>${sitC(conf.reduce((a,r)=>a+r.dif,0))}</td><td></td></tr></table></div></div>`:'';
   // pagamentos recebidos
   const recebidos=[]; linhas.forEach(l=>{ if(FILTER_MEUS_OBRA && l.obraId!==FILTER_MEUS_OBRA) return; (l.baixas||[]).forEach(b=>recebidos.push({data:b.data||'',obra:l.obra,etapa:l.papel,valor:b.valor})); });
+  if(SB.on&&SESSION.role==='colab'&&!FILTER_MEUS_OBRA) ((SB.ficha&&SB.ficha.extras)||[]).forEach(x=>{ if(x.status==='aprovado'&&(+x.valorPago||0)>0) recebidos.push({data:x.dataPagto||x.data||'',obra:x.obra||'—',etapa:'Tarefa extra — '+x.descricao,valor:+x.valorPago}); });
   recebidos.sort((a,b)=>a.data<b.data?1:-1);
   const recRows=recebidos.map(r=>`<tr><td>${r.data?isoToBr(r.data):'—'}</td><td>${esc(r.obra)}</td><td>${esc(r.etapa)}</td><td class="num pos">${fmt(r.valor)}</td></tr>`).join('') || '<tr><td colspan="4" class="small">Nenhum pagamento recebido ainda.</td></tr>';
   const chip=(k,l)=>`<button class="chip chipSit ${FILTER_MEUS_SIT===k?'active':''}" data-s="${k}">${l}<span class="n">${contagem[k]}</span></button>`;
