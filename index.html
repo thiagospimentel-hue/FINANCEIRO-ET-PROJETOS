@@ -100,6 +100,7 @@ input[type=text],input[type=search],input[type=number],input[type=date],textarea
 .side .tabs button.active svg{opacity:1;}
 .badgeN{margin-left:auto;background:#f59e0b;color:#1a1200;font-style:normal;font-size:11px;font-weight:800;border-radius:10px;padding:1px 7px;}
 .side-foot{margin-top:auto;padding:14px 8px 0;border-top:1px solid rgba(255,255,255,.1);font-size:12px;display:flex;flex-direction:column;gap:8px;}
+.salvAtu{display:flex;gap:6px;}.salvAtu button{flex:1;font-weight:600;}.salvAtu.fixo{position:fixed;left:12px;bottom:12px;z-index:60;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:6px;box-shadow:0 4px 14px rgba(0,0,0,.35);}.salvAtu.fixo button{background:var(--accent);color:#fff;border:0;border-radius:7px;padding:7px 12px;font-size:13px;cursor:pointer;}.salvAtu button:disabled{opacity:.6;cursor:wait;}
 .side-foot .user{color:#fff;font-weight:600;font-size:13px;}
 .side-foot button{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:var(--brand-text);border-radius:7px;padding:6px 9px;font-size:12px;text-align:left;}
 .side-foot button:hover{background:rgba(255,255,255,.16);color:#fff;}
@@ -1517,11 +1518,25 @@ function mainView(){
   if(admin){ const hj=hojeISO(); let nV=0, vV=0, nO=0; obrasVisiveis().forEach(o=>{ let k=0; (o.etapasPagamento||[]).forEach(e=>{ if(!e.vencimento||e.vencimento>=hj) return; const sd=valorEtapaContrato(o,e)-baixaTotal(e); if(sd>0.005){ nV++; vV+=sd; k++; } }); if(k) nO++; });
     if(nV) banner+=`<div class="card" style="border-color:var(--bad);background:var(--bad-bg,rgba(220,60,60,.10));padding:10px 14px;"><div class="row-flex" style="justify-content:space-between;flex-wrap:wrap;gap:8px;"><span>⚠️ <b>${nV} cobrança(s) vencida(s)</b> em ${nO} obra(s) — <b class="neg">${fmt(vV)}</b> a receber já passou do vencimento.</span><button class="btn secondary" id="alertaVenc">Ver vencidas</button></div></div>`; }
   const info=admin?(TAB_INFO[TAB]||TAB_INFO.colaboradores):['Meus pagamentos','Etapas, aprovações e valores a receber'];
-  const foot=`<div class="side-foot"><div class="user">${esc(nome||'')}</div><span id="syncChip">${SYNC_LABEL[SYNC.state]||''}</span>${adminTools}${SB.on?'<button id="alterarSenha">Alterar senha</button>':''}<button id="logout">Sair</button></div>`;
+  const salvAtu=cls=>SB.on?`<div class="salvAtu ${cls}"><button id="btnSalvar" title="Grava agora o que foi alterado">💾 Salvar</button><button id="btnAtualizar" title="Busca no servidor os dados mais recentes">🔄 Atualizar</button></div>`:'';
+  const foot=`<div class="side-foot">${salvAtu('')}<div class="user">${esc(nome||'')}</div><span id="syncChip">${SYNC_LABEL[SYNC.state]||''}</span>${adminTools}${SB.on?'<button id="alterarSenha">Alterar senha</button>':''}<button id="logout">Sair</button></div>`;
   const side=`<aside class="side${MENU_ABERTO?' open':''}"><div class="sidetop"><div class="brand"><img src="${LOGO_ET}" alt="ET Engenharia e Projetos"><span>Financeiro · gestão de obras e caixa</span></div><button class="menuBtn" id="menuBtn">${MENU_ABERTO?'✕ Fechar':'☰ Menu'}</button></div>${tabsHtml}${foot}</aside>`;
   const head=`<div class="pagehead"><div><h1>${info[0]}</h1><div class="sub">${info[1]}</div></div>${admin?'':`<div class="who"><span id="syncChip">${SYNC_LABEL[SYNC.state]||''}</span> ${esc(nome||'')} ${SB.on?'<button id="alterarSenha">Alterar senha</button>':''}<button id="logout">Sair</button></div>`}</div>`;
-  return `<div class="shell ${admin?'':'nosidebar'}">${admin?side:''}<div class="main">${head}<div class="wrap">${banner}${empresaFiltroBar()}${body}</div></div></div>`;
+  return `<div class="shell ${admin?'':'nosidebar'}">${admin?side:''}<div class="main">${head}<div class="wrap">${banner}${empresaFiltroBar()}${body}</div></div></div>${admin?'':salvAtu('fixo')}`;
 }
+document.addEventListener('click',async e=>{
+  const b=e.target&&e.target.closest&&e.target.closest('#btnSalvar,#btnAtualizar'); if(!b||b.disabled||!SB.on) return;
+  const salvar=b.id==='btnSalvar', txt=b.textContent; b.disabled=true;
+  const fim=(m,ms)=>{ b.textContent=m; setTimeout(()=>{ const x=document.getElementById(b.id); if(x){ x.textContent=txt; x.disabled=false; } },ms||1800); };
+  try{
+    if(SESSION.role==='admin'){
+      if(salvar){ b.textContent='Salvando…'; await sbGarantirSalvo(); fim('✔ Salvo'); }
+      else { b.textContent='Atualizando…'; await sbGarantirSalvo(); await sbCarregar(false,true); xtraPendCarregar(); fim('✔ Atualizado'); }
+    } else {
+      b.textContent='Atualizando…'; await sbCarregarColab(); fim('✔ Atualizado');
+    }
+  }catch(er){ fim('⚠ '+(er&&er.message?String(er.message).slice(0,40):'Falhou'),3500); }
+});
 function resolverBaixa(k,a,b,c){
   if(k==='etapa'){ const o=DATA.obras.find(x=>x.id===a); const it=o&&(o.etapasPagamento||[])[b]; return it?{item:it,obra:o}:null; }
   if(k==='equipe'){ const o=DATA.obras.find(x=>x.id===a); const m=o&&(o.equipe||[])[b]; const it=m&&(m.etapas||[])[c]; return it?{item:it,obra:o,m}:null; }
