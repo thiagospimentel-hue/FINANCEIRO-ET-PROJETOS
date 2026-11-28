@@ -38,6 +38,9 @@ const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwrig
   T('clique no aviso abre o colaborador', await p.evaluate(()=>TAB==='colaboradores'&&SEL_COLAB==='u1'));
   await p.evaluate(()=>{ SB.extrasLista=[{id:'e5',colaborador_id:'u1',status:'aprovado',valor_aprovado:900,valor_pago:0,obra_nome:'Obra Z',descricao:'Saldo extra',data_pagto:null,data_tarefa:'2026-11-28'}]; TAB='colaboradores'; SEL_COLAB='u1'; render(); });
   T('ficha do colaborador (admin) lista a tarefa extra aprovada', (await p.innerText('body')).includes('Saldo extra'));
+  const fm=await p.evaluate(()=>{ SB.extrasLista[0].valor_pago=900; SB.extrasLista[0].data_pagto='2026-12-05'; const u=DATA.colaboradores[0]; u.docTipo='recibo'; const m=extrasMesEmp('u1'); const d=dadosDocColab('u1','dez/2026',''); return {keys:Object.keys(m),tot:d&&d.total}; });
+  T('extra paga entra no fechamento por mês (recibo) e no documento', fm.keys.length===1&&fm.tot===900, fm);
+  await p.evaluate(()=>{ SB.extrasLista[0].valor_pago=0; SB.extrasLista[0].data_pagto=null; DATA.colaboradores[0].docTipo=''; });
   await p.evaluate(()=>{ TAB='contas'; FILTER_CONTAS_MES=''; render(); });
   T('Contas a pagar lista a tarefa extra', (await p.innerText('body')).includes('Tarefa extra — ANA — Saldo extra'));
   await p.evaluate(()=>{ window.__calls=[]; }); await p.click('.extraPago'); await p.waitForTimeout(250);

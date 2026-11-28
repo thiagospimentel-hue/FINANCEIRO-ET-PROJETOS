@@ -1844,6 +1844,15 @@ function confMensalColab(u){
   return rows;
 }
 // Fechamento da média: o que foi pago no mês (valor digitado na conferência) rateado por empresa/obra pelo devido
+// Tarefas extras no fechamento por mês: recibo = o que foi pago (mês do pagamento); NF = valor aprovado (mês do pagamento ou da tarefa)
+function extrasMesEmp(uid){
+  const u=DATA.colaboradores.find(c=>c.id===uid)||{}; const out={}; const emp=empDocDe(u,''); const recibo=tipoDocumento(u,emp)==='recibo';
+  (SB.extrasLista||[]).filter(x=>x.colaborador_id===uid).forEach(x=>{
+    const val=recibo?(+x.valor_pago||0):(+x.valor_aprovado||0); if(!(val>0.004)) return;
+    const dt=recibo?x.data_pagto:(x.data_pagto||x.data_tarefa); if(!dt) return;
+    const k=mesAnoLabel(dt)+'|'+emp; (out[k]=out[k]||[]).push({obra:x.obra_nome||'—',papel:'Tarefa extra — '+x.descricao,p:0,val}); });
+  return out;
+}
 function mediaMesEmp(uid){
   const out={}; const rows=confMensalColab(uid);
   let empPadrao=''; DATA.obras.forEach(o=>(o.equipe||[]).forEach(m=>{ if(!empPadrao&&m.colaboradorId===uid&&m.modelo==='media'&&!m.inativo) empPadrao=o.empresaId||''; }));
@@ -3447,6 +3456,7 @@ function colaboradoresView(){
       }
     });
     const mm=mediaMesEmp(u.id); Object.keys(mm).forEach(k=>{ (porMes[k]=porMes[k]||[]).push(...mm[k].itens.map(x=>({...x,val:x.val}))); });
+    const exm=extrasMesEmp(u.id); Object.keys(exm).forEach(k=>{ (porMes[k]=porMes[k]||[]).push(...exm[k]); });
     const mesesOrdenados=Object.keys(porMes).sort((a,b)=>{
       const da=a.split('|')[0].split('/'), db=b.split('|')[0].split('/');
       return (da[1]+da[0]).localeCompare(db[1]+db[0]);
@@ -3701,6 +3711,7 @@ function dadosDocColab(uid,mesAno,empId){
     itens=[]; linhas.filter(l=>empDocDe(u,l.empresaId||'')===(empId||'')).forEach(l=>{ const v=(l.baixas||[]).filter(b=>b.data&&mesAnoLabel(b.data)===mesAno).reduce((a,b)=>a+b.valor,0); if(v>0.004) itens.push({...l,val:v}); });
   } else itens=linhas.filter(l=>l.aprovado && l.mesAno===mesAno && empDocDe(u,l.empresaId||'')===(empId||''));
   const mmk=mediaMesEmp(uid)[mesAno+'|'+(empId||'')]; if(mmk) itens=itens.concat(mmk.itens);
+  const exk=extrasMesEmp(uid)[mesAno+'|'+(empId||'')]; if(exk) itens=itens.concat(exk);
   const total=itens.reduce((s,l)=>s+l.val,0);
   const itensRows=itens.map(l=>`<tr><td>${esc(l.obra)}</td><td>${esc(l.papel)}</td><td style="text-align:right;">${l.p?pct(l.p):'—'}</td><td style="text-align:right;">${fmt(l.val)}</td></tr>`).join('');
   return {u,emp,itens,total,itensRows};
