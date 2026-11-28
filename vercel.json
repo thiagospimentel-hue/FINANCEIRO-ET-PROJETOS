@@ -5,7 +5,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'none'; script-src 'sha256-qGdSbgJWsCxB+Z8D+pI+vRwhK9C4Wp3D3c9K8WMgMc0='; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src data:; connect-src https://zfdknnllggkziwtavsnz.supabase.co; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; manifest-src 'self'"
+          "value": "default-src 'none'; script-src 'sha256-qT0G/5AVMpKrq6PZKaC4XffSj28V2NiF+gvo2OixKdI='; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src data:; connect-src https://zfdknnllggkziwtavsnz.supabase.co; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; manifest-src 'self'"
         },
         {
           "key": "X-Content-Type-Options",

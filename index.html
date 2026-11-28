@@ -1032,11 +1032,17 @@ const colabNome=id=>(DATA.colaboradores.find(u=>u.id===id)||{}).nome||'—';
 const colabCargo=id=>(DATA.colaboradores.find(u=>u.id===id)||{}).cargo||'';
 const empresaNome=id=>(DATA.minhasEmpresas.find(e=>e.id===id)||{}).nome||'';
 
+// Despesa Mitech: percentual sobre o valor BRUTO (demais despesas: sobre o líquido)
+const despEhBruto=n=>/mitech/i.test(n||'');
+function despBaseValor(s,d){ const vt=vigente(s); return despEhBruto(d&&d.nome)? vt : vt-vt*((s.imposto||0)/100); }
+// Despesa por disciplina: por % (padrão) ou por valor em R$ digitado (modo 'valor'; o % é calculado de volta)
+function despValor(s,d){ return d&&d.modo==='valor' ? (+d.valor||0) : despBaseValor(s,d)*((d&&d.pct||0)/100); }
+function despPct(s,d){ if(d&&d.modo==='valor'){ const b=despBaseValor(s,d); return b? Math.round((+d.valor||0)/b*1e6)/1e4 : 0; } return (d&&d.pct)||0; }
 function calcServico(s){
   const vt=vigente(s);
   const imp=vt*(s.imposto/100);
   const liquido=vt-imp;
-  let despBase=0; s.despesas.forEach(d=> despBase += liquido*(d.pct/100));
+  let despBase=0; s.despesas.forEach(d=> despBase += despValor(s,d));
   const despTotal=despBase;
   const lucro=liquido-despTotal;
   const lucroPct=vt?(lucro/vt*100):0;
@@ -1093,7 +1099,7 @@ function resumoCustosObra(obra){
   (obra.equipe||[]).forEach(m=>{ add(m.papel||'Colaborador', equipeMembroValor(obra,m)); });
   obra.servicos.forEach(s=>{
     const liquido=vigente(s)-vigente(s)*((s.imposto||0)/100);
-    (s.despesas||[]).forEach(d=>{ add(d.nome, liquido*((d.pct||0)/100)); });
+    (s.despesas||[]).forEach(d=>{ add(d.nome, despValor(s,d)); });
   });
   (obra.despesasObra||[]).forEach(d=>{ add(d.nome, despObraValor(obra,d)); });
   const linhas=ordem.map(label=>({label,valor:grupos[label]}));
@@ -1842,26 +1848,33 @@ function servGridHtml(obra,servRowsLista){
   const rowsB=nomes.map(n=>{
     let tot=0;
     const cels=sv.map(s=>{
-      const d=(s.despesas||[]).find(x=>x.nome===n); const v=d?calcServico(s).liquido*((d.pct||0)/100):0; tot+=v;
-      if(d){ colTot[s.id].pct+=(d.pct||0); colTot[s.id].val+=v; }
-      return `<td class="num"><input type="number" step="0.1" min="0" class="pct-input sgdesp" data-o="${oid}" data-s="${esc(s.id)}" data-n="${esc(n)}" value="${d&&d.pct?d.pct:''}" placeholder="—">${d&&d.pct?`<div class="small">${fmt(v)}</div>`:''}</td>`;
+      const d=(s.despesas||[]).find(x=>x.nome===n); const v=d?despValor(s,d):0; tot+=v;
+      if(d){ colTot[s.id].pct+=despPct(s,d); colTot[s.id].val+=v; }
+      return `<td class="num"><input type="number" step="0.1" min="0" class="pct-input sgdesp" data-o="${oid}" data-s="${esc(s.id)}" data-n="${esc(n)}" value="${d&&despPct(s,d)?despPct(s,d):''}" placeholder="%" title="Percentual (ou digite o valor em R$ abaixo)"><input type="number" step="0.01" min="0" class="pct-input sgdespv" data-o="${oid}" data-s="${esc(s.id)}" data-n="${esc(n)}" value="${d&&v?Math.round(v*100)/100:''}" placeholder="R$" title="Valor em R$ (o % é calculado automaticamente)" style="margin-top:3px;"></td>`;
     }).join('');
     return `<tr><td><input type="text" class="sgdnome" list="despNomes" data-o="${oid}" data-n="${esc(n)}" value="${esc(n)}" style="width:170px;"></td>${cels}<td class="num"><b>${fmt(tot)}</b></td><td><button class="btn danger sgddel" data-o="${oid}" data-n="${esc(n)}">x</button></td></tr>`;
   }).join('');
   const nomesTodas=new Set(); DATA.obras.forEach(o=>(o.servicos||[]).forEach(s=>(s.despesas||[]).forEach(d=>{ if(d.nome) nomesTodas.add(d.nome); })));
-  const gridB=`<h4 style="margin:14px 0 4px;">Despesas por disciplina (% do líquido) — custo fixo, coordenação, documentação, Mitech…</h4>
+  const gridB=`<h4 style="margin:14px 0 4px;">Despesas por disciplina (% do líquido; Mitech = % do bruto) — custo fixo, coordenação, documentação, Mitech…</h4>
     <datalist id="despNomes">${[...nomesTodas].map(n=>`<option value="${esc(n)}"></option>`).join('')}</datalist>
     <div style="overflow-x:auto;"><table><tr><th>Despesa</th>${sv.map(s=>`<th class="num">${esc(tipoNome(s.tipoId))}<div class="small" style="font-weight:normal;">${fmt(calcServico(s).liquido)}</div></th>`).join('')}<th class="num">Total R$</th><th></th></tr>
     ${rowsB||`<tr><td colspan="${sv.length+3}" class="small">Nenhuma despesa cadastrada.</td></tr>`}
     <tr style="font-weight:600;"><td>Total</td>${sv.map(s=>`<td class="num">${colTot[s.id].pct?pct(colTot[s.id].pct):'—'}<div class="small">${colTot[s.id].val?fmt(colTot[s.id].val):''}</div></td>`).join('')}<td class="num">${fmt(sv.reduce((a,s)=>a+colTot[s.id].val,0))}</td><td></td></tr></table></div>
     <div class="row-flex" style="margin-top:6px;gap:6px;"><input type="text" class="sgdnovo" list="despNomes" data-o="${oid}" placeholder="Nova despesa (ex.: Coordenação Mitech)" style="width:260px;"><button class="btn secondary sgdadd" data-o="${oid}">+ despesa</button></div>`;
-  return topo+`<p class="small">Preencha o valor de cada disciplina e, abaixo, o % de cada despesa sobre o líquido da disciplina (vazio = não se aplica).</p>`+gridA+gridB;
+  return topo+`<p class="small">Preencha o valor de cada disciplina e, abaixo, o % de cada despesa (ou o valor em R$, e o % é calculado) sobre o líquido da disciplina; Mitech sobre o bruto (vazio = não se aplica).</p>`+gridA+gridB;
 }
 function servSetDespesa(obra,sid,nome,pct){
   const s=(obra.servicos||[]).find(x=>x.id===sid); if(!s) return; s.despesas=s.despesas||[];
   pct=Math.max(0,Math.round((parseFloat(pct)||0)*1e4)/1e4);
   const i=s.despesas.findIndex(d=>d.nome===nome);
-  if(pct>0){ if(i>=0) s.despesas[i].pct=pct; else s.despesas.push({nome,pct}); }
+  if(pct>0){ if(i>=0){ s.despesas[i].pct=pct; delete s.despesas[i].modo; delete s.despesas[i].valor; } else s.despesas.push({nome,pct}); }
+  else if(i>=0) s.despesas.splice(i,1);
+}
+function servSetDespesaValor(obra,sid,nome,valor){
+  const s=(obra.servicos||[]).find(x=>x.id===sid); if(!s) return; s.despesas=s.despesas||[];
+  valor=Math.max(0,Math.round((parseFloat(valor)||0)*100)/100);
+  let i=s.despesas.findIndex(d=>d.nome===nome);
+  if(valor>0){ if(i<0){ s.despesas.push({nome,pct:0}); i=s.despesas.length-1; } const d=s.despesas[i]; d.modo='valor'; d.valor=valor; d.pct=despPct(s,d); }
   else if(i>=0) s.despesas.splice(i,1);
 }
 // Resumo da obra: linhas = colaboradores e despesas; colunas = disciplinas (+ Geral e Total)
@@ -1882,7 +1895,7 @@ function resumoGridObra(obra){
     else { const pesos=ids.map(id=>{const s=sv.find(x=>x.id===id); return calcServico(s).liquido;}); const sp=pesos.reduce((a,b)=>a+b,0)||1; ids.forEach((id,i)=>{ linhasEq[k].v[id]=(linhasEq[k].v[id]||0)+v*pesos[i]/sp; }); }
   });
   const linhasDesp={}, ordemD=[];
-  sv.forEach(s=>(s.despesas||[]).forEach(d=>{ const v=calcServico(s).liquido*((d.pct||0)/100); if(!v) return; const k=d.nome||'Outros'; if(!linhasDesp[k]){ linhasDesp[k]={nome:k,v:{}}; ordemD.push(k); } linhasDesp[k].v[s.id]=(linhasDesp[k].v[s.id]||0)+v; }));
+  sv.forEach(s=>(s.despesas||[]).forEach(d=>{ const v=despValor(s,d); if(!v) return; const k=d.nome||'Outros'; if(!linhasDesp[k]){ linhasDesp[k]={nome:k,v:{}}; ordemD.push(k); } linhasDesp[k].v[s.id]=(linhasDesp[k].v[s.id]||0)+v; }));
   const linhasObra=[]; (obra.despesasObra||[]).forEach(d=>{ const v=despObraValor(obra,d); const col=despObraServ(obra,d)?d.servicoId:geral; if(v) linhasObra.push({nome:d.nome||'Despesa da obra',v:{[col]:v}}); });
   const tot={}; todasCols.forEach(c=>tot[c.id]=0);
   const soma=l=>todasCols.reduce((a,c)=>a+(l.v[c.id]||0),0);
@@ -2386,8 +2399,8 @@ function obrasView(){
       const tipoOpts=DATA.tiposServico.map(t=>`<option value="${esc(t.id)}" ${t.id===s.tipoId?'selected':''}>${esc(t.nome)}</option>`).join('');
       const despRows=s.despesas.map((d,i)=>`<tr>
           <td><input type="text" class="dnome" data-s="${esc(s.id)}" data-i="${i}" value="${esc(d.nome)}"></td>
-          <td class="num"><input type="number" step="0.1" class="dpct pct-input" data-s="${esc(s.id)}" data-i="${i}" value="${d.pct}">%</td>
-          <td class="num">${fmt(rs.liquido*(d.pct/100))}</td>
+          <td class="num"><input type="number" step="0.1" class="dpct pct-input" data-s="${esc(s.id)}" data-i="${i}" value="${despPct(s,d)}">%</td>
+          <td class="num"><input type="number" step="0.01" min="0" class="dval pct-input" data-s="${esc(s.id)}" data-i="${i}" value="${Math.round(despValor(s,d)*100)/100}" title="Valor em R$ (o % é calculado automaticamente)" style="width:110px;"></td>
           <td><button class="btn danger deldesp" data-s="${esc(s.id)}" data-i="${i}">x</button></td></tr>`).join('');
       return `<div class="servbox">
         <div class="row-flex" style="justify-content:space-between;">
@@ -3869,6 +3882,7 @@ function attachMain(){
     document.querySelectorAll('.sgtipo').forEach(sel=>sel.onchange=e=>{DATA.obras.forEach(o=>o.servicos.forEach(s=>{if(s.id===sel.dataset.s)s.tipoId=e.target.value;}));save(DATA);setTimeout(render,0);});
     document.querySelectorAll('.sgab').forEach(b=>b.onclick=()=>{SG_ABERTO[b.dataset.s]=!SG_ABERTO[b.dataset.s];render();});
     document.querySelectorAll('.sgdesp').forEach(i=>i.onchange=e=>{const o=DATA.obras.find(x=>x.id===i.dataset.o); if(!o) return; servSetDespesa(o,i.dataset.s,i.dataset.n,e.target.value); save(DATA); setTimeout(render,0);});
+    document.querySelectorAll('.sgdespv').forEach(i=>i.onchange=e=>{const o=DATA.obras.find(x=>x.id===i.dataset.o); if(!o) return; servSetDespesaValor(o,i.dataset.s,i.dataset.n,e.target.value); save(DATA); setTimeout(render,0);});
     document.querySelectorAll('.sgdnome').forEach(i=>i.onchange=e=>{
       const o=DATA.obras.find(x=>x.id===i.dataset.o); const novo=e.target.value.trim(); const velho=i.dataset.n; if(!o||!novo||novo===velho) return;
       if(!o.servicos.some(s=>(s.despesas||[]).some(d=>d.nome===velho)) && !(SG_EXTRA[o.id]||[]).includes(velho)) return;   // já renomeada
@@ -3888,7 +3902,8 @@ function attachMain(){
     document.querySelectorAll('.vtinp').forEach(i=>i.onchange=e=>{DATA.obras.forEach(o=>o.servicos.forEach(s=>{if(s.id===i.dataset.s)s.valorTotal=parseBRL(e.target.value);}));save(DATA);render();});
     document.querySelectorAll('.impinp').forEach(i=>i.onchange=e=>{DATA.obras.forEach(o=>o.servicos.forEach(s=>{if(s.id===i.dataset.s)s.imposto=parseFloat(e.target.value)||0;}));save(DATA);render();});
     document.querySelectorAll('.dnome').forEach(i=>i.onchange=e=>{DATA.obras.forEach(o=>o.servicos.forEach(s=>{if(s.id===i.dataset.s)s.despesas[i.dataset.i].nome=e.target.value;}));save(DATA);});
-    document.querySelectorAll('.dpct').forEach(i=>i.onchange=e=>{DATA.obras.forEach(o=>o.servicos.forEach(s=>{if(s.id===i.dataset.s)s.despesas[i.dataset.i].pct=parseFloat(e.target.value)||0;}));save(DATA);render();});
+    document.querySelectorAll('.dpct').forEach(i=>i.onchange=e=>{DATA.obras.forEach(o=>o.servicos.forEach(s=>{if(s.id===i.dataset.s){ const d=s.despesas[i.dataset.i]; d.pct=parseFloat(e.target.value)||0; delete d.modo; delete d.valor; }}));save(DATA);render();});
+    document.querySelectorAll('.dval').forEach(i=>i.onchange=e=>{DATA.obras.forEach(o=>o.servicos.forEach(s=>{if(s.id===i.dataset.s){ const d=s.despesas[i.dataset.i]; d.modo='valor'; d.valor=Math.max(0,Math.round((parseFloat(e.target.value)||0)*100)/100); d.pct=despPct(s,d); }}));save(DATA);render();});
     document.querySelectorAll('.deldesp').forEach(b=>b.onclick=()=>{DATA.obras.forEach(o=>o.servicos.forEach(s=>{if(s.id===b.dataset.s)s.despesas.splice(b.dataset.i,1);}));save(DATA);render();});
     document.querySelectorAll('.adddesp').forEach(b=>b.onclick=()=>{DATA.obras.forEach(o=>o.servicos.forEach(s=>{if(s.id===b.dataset.s)s.despesas.push({nome:'Nova despesa',pct:0});}));save(DATA);render();});
   }
