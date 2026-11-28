@@ -19,6 +19,9 @@ const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwrig
   const kp=await p.evaluate(()=>{ const q=comExtras(pagamentosDoColaborador('u1'),'u1'); return {total:q.total,aprovado:q.aprovado,pago:q.pago,saldo:q.saldo}; });
   T('extra aprovado (400, pago 100) entra nos totais do colaborador', kp.total===1400&&kp.aprovado===400&&kp.pago===100&&kp.saldo===300, kp);
   T('recebido da extra aparece em pagamentos recebidos', (await p.innerText('body')).includes('Tarefa extra — Ajuste extra'));
+  const cf=await p.evaluate(()=>{ const r=confMensalExtras([{ym:'2026-10',dev:1000,pago:1000,dif:0,acum:0,sis:0,man:1000,pagoEm:''}],[{apr:400,pg:100,dt:'2026-11-28',dtPg:'2026-12-02'}]); return r.map(x=>[x.ym,x.dev,x.pago,x.dif,x.acum]); });
+  T('conferência soma extra: devido no mês da tarefa, pago no mês do pagamento', JSON.stringify(cf)==='[["2026-10",1000,1000,0,0],["2026-11",400,0,400,400],["2026-12",0,100,-100,300]]', cf);
+  T('conferência na tela do colaborador mostra o devido da extra', (await p.innerText('body')).includes('400,00'));
   T('lista mostra a solicitação aprovada', (await p.innerText('body')).includes('Ajuste extra'));
   // rascunho preservado quando a tela se atualiza sozinha (poll) enquanto digita
   await p.fill('#xtraDesc','texto longo que estava sendo digitado'); await p.focus('#xtraDesc');

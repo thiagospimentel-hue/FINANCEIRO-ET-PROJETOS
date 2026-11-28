@@ -1892,8 +1892,24 @@ function desfazerPagoMes(uid,ym){
   delete c.pagoRegistro[ym]; if(!Object.keys(c.pagoRegistro).length) delete c.pagoRegistro;
   logAcao('Pagamento do mês desfeito: '+colabNome(uid)+' — '+ym.slice(5)+'/'+ym.slice(0,4)); return true;
 }
+// Conferência mensal com as tarefas extras: devido no mês da tarefa; pago no mês do pagamento (somado ao pago manual/sistema da média)
+function confMensalExtras(base,extras){
+  const rows=base.map(r=>Object.assign({},r)); const mp={}; rows.forEach(r=>{ mp[r.ym]=r; });
+  const get=ym=>{ if(!mp[ym]){ mp[ym]={ym,dev:0,sis:0,man:null,reg:false,pago:0,dif:0,acum:0,avu:0,pagoEm:''}; rows.push(mp[ym]); } return mp[ym]; };
+  let temEx=false;
+  (extras||[]).forEach(x=>{ const apr=+x.apr||0, pg=Math.min(+x.pg||0,apr); if(!(apr>0.004)) return; temEx=true;
+    const ymD=(x.dt||hojeISO()).slice(0,7); const rd=get(ymD); rd.dev+=apr; rd.exD=(rd.exD||0)+apr;
+    if(pg>0.004){ const ymP=(x.dtPg||x.dt||hojeISO()).slice(0,7); const rp=get(ymP); rp.pago+=pg; rp.exP=(rp.exP||0)+pg; } });
+  if(!temEx) return base;
+  rows.sort((a,b)=>a.ym<b.ym?-1:1); let acum=0; rows.forEach(r=>{ r.dif=r.dev-r.pago; acum+=r.dif; r.acum=acum; });
+  return rows;
+}
+function confMensalColabX(u){
+  const ex=(SB.extrasLista||[]).filter(x=>x.colaborador_id===u).map(x=>({apr:x.valor_aprovado,pg:x.valor_pago,dt:x.data_tarefa,dtPg:x.data_pagto}));
+  return confMensalExtras(confMensalColab(u),ex);
+}
 function confMensalHtml(u){
-  const rows=confMensalColab(u); if(!rows.length) return '';
+  const rows=confMensalColabX(u); if(!rows.length) return '';
   const cc=esc(u); const hoje=new Date().toISOString().slice(0,7);
   const tD=rows.reduce((a,r)=>a+r.dev,0), tP=rows.reduce((a,r)=>a+r.pago,0), saldo=tD-tP;
   const cdU=DATA.colaboradores.find(x=>x.id===u)||{}; const pr=cdU.pagoRegistro||{};
@@ -1905,7 +1921,7 @@ function confMensalHtml(u){
   return `<div class="servbox" style="margin-top:10px;"><b>Conferência mensal — devido × pago</b>
     <p class="small" style="margin:2px 0 6px;">Digite o que você realmente pagou em cada mês. Se deixar em branco, vale o que foi baixado no sistema. Diferença positiva = falta pagar; negativa = pagou a mais (descontar nas próximas).</p>
     <table><tr><th>Mês</th><th class="num">Devido</th><th class="num">Pago (manual)</th><th class="num">Diferença do mês</th><th class="num">Acumulado</th><th>Situação</th><th>Registrar pagamento</th></tr>
-    ${rows.map(r=>`<tr><td>${esc(r.ym.slice(5)+'/'+r.ym.slice(0,4))}${r.ym===hoje?' <span class="small">(mês atual)</span>':''}</td><td class="num">${fmt(r.dev)}${r.avu>0.005?`<div class="small">inclui pagamento único ${fmt(r.avu)}</div>`:''}</td>
+    ${rows.map(r=>`<tr><td>${esc(r.ym.slice(5)+'/'+r.ym.slice(0,4))}${r.ym===hoje?' <span class="small">(mês atual)</span>':''}</td><td class="num">${fmt(r.dev)}${r.avu>0.005?`<div class="small">inclui pagamento único ${fmt(r.avu)}</div>`:''}${r.exD>0.005?`<div class="small">inclui tarefa extra ${fmt(r.exD)}</div>`:''}</td>
       <td class="num"><input type="text" inputmode="decimal" class="val-input pagoMes" ${pr[r.ym]?'disabled title="Pagamento registrado — desfaça para alterar"':''} data-u="${cc}" data-m="${esc(r.ym)}" value="${r.man!==null?r.man.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}):''}" placeholder="${r.sis?r.sis.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}):'0,00'}" style="width:120px;text-align:right;"></td>
       <td class="num ${r.dif>0.005?'neg':r.dif<-0.005?'pos':''}">${fmt(r.dif)}</td><td class="num">${fmt(r.acum)}</td><td>${rotulo(r.acum)}</td><td>${regCell(u,r)}</td></tr>`).join('')}
     <tr><td><b>Total</b></td><td class="num"><b>${fmt(tD)}</b></td><td class="num"><b>${fmt(tP)}</b></td><td class="num"><b>${fmt(saldo)}</b></td><td></td><td>${rotulo(saldo)}</td><td></td></tr></table></div>`;
@@ -3623,7 +3639,8 @@ function colabPagamentosView(){
     return `<div class="obracard"><div class="obrahead"><b>🏗️ ${esc(nome)}</b><span class="res">Contratado ${fmt(tot)} · Recebido <b class="pos">${fmt(pg)}</b></span></div>${rows}</div>`;
   }).join('') || `<div class="obracard"><div class="vazio">${linhas.length?'Nenhuma etapa com este filtro.':'Você ainda não tem etapas atribuídas.'}</div></div>`;
   // conferência mensal (média): devido x pago, igual à do administrador, somente leitura
-  const conf=(SB.on&&SESSION.role==='colab')?((SB.ficha&&SB.ficha.conferencia)||[]):confMensalColab(SESSION.userId).map(r=>({ym:r.ym,dev:r.dev,pago:r.pago,dif:r.dif,acum:r.acum,pagoEm:((((u.pagoRegistro)||{})[r.ym])||{}).data||''}));
+  const conf0=(SB.on&&SESSION.role==='colab')?((SB.ficha&&SB.ficha.conferencia)||[]):confMensalColab(SESSION.userId).map(r=>({ym:r.ym,dev:r.dev,pago:r.pago,dif:r.dif,acum:r.acum,pagoEm:((((u.pagoRegistro)||{})[r.ym])||{}).data||''}));
+  const conf=(SB.on&&SESSION.role==='colab')?confMensalExtras(conf0,((SB.ficha&&SB.ficha.extras)||[]).filter(x=>x.status==='aprovado').map(x=>({apr:x.valorAprovado,pg:x.valorPago,dt:x.data,dtPg:x.dataPagto}))):conf0;
   const hojeYm=hojeISO().slice(0,7);
   const sitC=v=>Math.abs(v)<0.005?'<span class="small">em dia</span>':v>0?`<span class="neg">a receber ${fmt(v)}</span>`:`<span class="pos">recebido a mais ${fmt(-v)} (será descontado)</span>`;
   const confHtml=conf.length?`<div class="card"><h2>Meu pagamento mensal — devido × recebido</h2>
