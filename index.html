@@ -1507,30 +1507,40 @@ function equipeGridModelo(obra){
   (GRID_EXTRA[obra.id]||[]).forEach(c=>{ if(!colabs.includes(c)) colabs.push(c); });
   return {bases,cel,colabs,legado};
 }
-// Forma de pagamento da equipe definida por obra (aplica a todos os colaboradores da obra)
-function pagEquipeObraResumo(obra){
-  const eq=(obra.equipe||[]).filter(m=>!m.inativo&&m.colaboradorId);
-  if(!eq.length) return '';
-  const med=eq.filter(m=>m.modelo==='media'&&m.media);
-  if(med.length===eq.length){ const m=med[0].media; return 'Atual: '+m.meses+' parcela(s) mensal(is), a partir de '+m.inicio+(+m.ret>0?', com retenção de '+m.ret+'%':', sem retenção final'); }
-  if(!med.length&&!eq.some(m=>m.modelo)) return 'Atual: por entrega (etapas 30/30/30/10)';
-  return 'Atual: formas diferentes entre os colaboradores desta obra';
+// Forma de pagamento da equipe definida por obra, escolhendo os colaboradores
+function etapasIguais(n){
+  n=Math.max(1,Math.min(12,Math.round(+n)||3)); const base=Math.round(100/n*1e4)/1e4; let acum=0;
+  return Array.from({length:n},(_,i)=>{ const pc=i===n-1?Math.round((100-acum)*1e4)/1e4:base; acum+=pc; return {nome:'Etapa '+(i+1)+' de '+n,pct:pc,concluido:false,data:''}; });
+}
+function pagMembroResumo(ms){
+  if(!ms.length) return '';
+  if(ms.every(m=>m.modelo==='media'&&m.media)){ const x=ms[0].media; return x.meses+' parcela(s) mensal(is) a partir de '+x.inicio+(+x.ret>0?', retenção '+x.ret+'%':', sem retenção'); }
+  const et=ms[0].etapas||[];
+  if(!ms.some(m=>m.modelo)&&et.length&&/^Etapa \d+ de \d+$/.test(et[0].nome||'')) return et.length+' etapas iguais ('+pct(et[0].pct)+' cada), sem retenção';
+  if(!ms.some(m=>m.modelo)) return 'por entrega ('+et.map(e=>e.pct).join('/')+')';
+  return 'forma mista';
 }
 function pagEquipeObraHtml(obra){
   const oid=esc(obra.id); const i=hojeISO().slice(0,7);
-  const med=(obra.equipe||[]).find(m=>m.modelo==='media'&&m.media); const c=med?med.media:{meses:3,inicio:i,dia:5,ret:0};
+  const eq=(obra.equipe||[]).filter(m=>!m.inativo&&m.colaboradorId);
+  const cols=[...new Set(eq.map(m=>m.colaboradorId))];
+  const med=eq.find(m=>m.modelo==='media'&&m.media); const c=med?med.media:{meses:3,inicio:i,dia:5,ret:0};
+  const lista=cols.map(cid=>{ const ms=eq.filter(m=>m.colaboradorId===cid); return `<label class="small" style="display:flex;align-items:center;gap:6px;padding:3px 0;"><input type="checkbox" class="pgo-col" value="${esc(cid)}" checked> <b>${esc(colabNome(cid))}</b> <span style="opacity:.75;">— atual: ${esc(pagMembroResumo(ms))}</span></label>`; }).join('');
   return `<div class="servbox" style="margin-top:10px;background:var(--accent-bg);">
-    <b>Forma de pagamento da equipe desta obra</b>
-    <div class="small">${esc(pagEquipeObraResumo(obra))}</div>
+    <b>Forma de pagamento nesta obra (escolha os colaboradores)</b>
+    <div style="margin:6px 0;">${lista||'<span class="small">Nenhum colaborador na obra.</span>'}</div>
     <div class="row-flex" style="flex-wrap:wrap;gap:8px;margin-top:6px;align-items:center;">
-      <select class="pgo-modo" data-o="${oid}"><option value="media" ${med||!(obra.equipe||[]).length?'selected':''}>Parcelado (em N parcelas mensais)</option><option value="entrega">Por entrega (30/30/30/10)</option></select>
-      <label class="small">nº de parcelas <input type="number" min="1" max="36" class="pct-input pgo-n" value="${c.meses}" style="width:60px;"></label>
-      <label class="small">1ª parcela em <input type="month" class="pgo-ini" value="${esc(c.inicio)}"></label>
-      <label class="small">dia <input type="number" min="1" max="28" class="pct-input pgo-dia" value="${c.dia}" style="width:56px;"></label>
-      <label class="small">retenção final % <input type="number" min="0" max="50" step="1" class="pct-input pgo-ret" value="${+c.ret||0}" style="width:60px;" title="0 = sem retenção; o valor é dividido igualmente nas parcelas"></label>
-      <button class="btn pgo-aplicar" data-o="${oid}">Aplicar a toda a equipe desta obra</button>
+      <select class="pgo-modo"><option value="etapas">Por etapas, valores iguais</option><option value="media" ${med?'selected':''}>Parcelas mensais (por data)</option><option value="entrega">Por entrega (30/30/30/10)</option></select>
+      <label class="small pgo-fn">nº de etapas <input type="number" min="1" max="12" class="pct-input pgo-ne" value="3" style="width:60px;"></label>
+      <span class="pgo-fm" style="display:${med?'inline-flex':'none'};flex-wrap:wrap;gap:8px;align-items:center;">
+        <label class="small">nº de parcelas <input type="number" min="1" max="36" class="pct-input pgo-n" value="${c.meses}" style="width:60px;"></label>
+        <label class="small">1ª parcela em <input type="month" class="pgo-ini" value="${esc(c.inicio)}"></label>
+        <label class="small">dia <input type="number" min="1" max="28" class="pct-input pgo-dia" value="${c.dia}" style="width:56px;"></label>
+        <label class="small">retenção final % <input type="number" min="0" max="50" step="1" class="pct-input pgo-ret" value="${+c.ret||0}" style="width:60px;"></label>
+      </span>
+      <button class="btn pgo-aplicar" data-o="${oid}">Aplicar aos colaboradores marcados</button>
     </div>
-    <p class="small">Ex.: 3 parcelas e retenção 0 = cada colaborador recebe o total em 3 pagamentos iguais, sem reter o final. Colaboradores com pagamentos já feitos são remarcados preservando o que foi pago.</p>
+    <p class="small"><b>Por etapas, valores iguais:</b> o total de cada colaborador é dividido em N etapas iguais (ex.: 3 etapas = 33,33% cada), sem retenção. Você marca cada etapa como entregue e aprova em Aprovações. Quem já tem pagamento feito não é alterado.</p>
   </div>`;
 }
 function equipeGridHtml(obra,arr){
@@ -3831,16 +3841,25 @@ function attachMain(){
     });
     document.querySelectorAll('.equipepapel').forEach(i=>i.onchange=e=>{const obra=DATA.obras.find(o=>o.id===i.dataset.o);obra.equipe[i.dataset.i].papel=e.target.value;save(DATA);render();});
     document.querySelectorAll('.eqmodo').forEach(b=>b.onclick=()=>{EQUIPE_MODO=b.dataset.m;render();});
+    document.querySelectorAll('.pgo-modo').forEach(sel=>sel.onchange=()=>{ const box=sel.closest('.servbox'); box.querySelector('.pgo-fn').style.display=sel.value==='etapas'?'':'none'; box.querySelector('.pgo-fm').style.display=sel.value==='media'?'inline-flex':'none'; });
     document.querySelectorAll('.pgo-aplicar').forEach(b=>b.onclick=()=>{
       const o=DATA.obras.find(x=>x.id===b.dataset.o); if(!o) return; const box=b.closest('.servbox');
       const modo=box.querySelector('.pgo-modo').value;
+      const cols=[...box.querySelectorAll('.pgo-col:checked')].map(x=>x.value);
+      if(!cols.length){ alert('Marque pelo menos um colaborador.'); return; }
+      const ne=Math.max(1,Math.min(12,Math.round(+box.querySelector('.pgo-ne').value)||3));
       const n=Math.max(1,Math.min(36,Math.round(+box.querySelector('.pgo-n').value)||3)), ret=Math.max(0,Math.min(50,+box.querySelector('.pgo-ret').value||0));
       const cfg={inicio:box.querySelector('.pgo-ini').value||hojeISO().slice(0,7),meses:n,ret,dia:Math.max(1,Math.min(28,Math.round(+box.querySelector('.pgo-dia').value)||5)),destravar:true,grupo:''};
-      const cols=[...new Set((o.equipe||[]).filter(m=>!m.inativo&&m.colaboradorId).map(m=>m.colaboradorId))];
-      if(!cols.length){ alert('Esta obra ainda não tem colaboradores.'); return; }
-      if(!confirm('Aplicar '+(modo==='media'?n+' parcela(s) mensal(is)'+(ret>0?' com retenção de '+ret+'%':' sem retenção final'):'pagamento por entrega')+' a '+cols.length+' colaborador(es) desta obra?')) return;
-      let ok=0,bloq=0; cols.forEach(c=>{ const r=aplicarModeloPagamento(c,modo,cfg,o.id); ok+=r.ok; bloq+=r.bloq; });
-      logAcao('Forma de pagamento da equipe ('+(modo==='media'?n+' parcelas, retenção '+ret+'%':'por entrega')+') — '+o.nomeObra+': '+ok+' vínculo(s)');
+      const desc=modo==='etapas'?ne+' etapa(s) de valores iguais, sem retenção':modo==='media'?n+' parcela(s) mensal(is)'+(ret>0?' com retenção de '+ret+'%':' sem retenção final'):'pagamento por entrega (30/30/30/10)';
+      if(!confirm('Aplicar '+desc+' a: '+cols.map(colabNome).join(', ')+'?')) return;
+      let ok=0,bloq=0;
+      cols.forEach(c=>{
+        if(modo==='etapas'){
+          (o.equipe||[]).forEach(m=>{ if(m.colaboradorId!==c||m.inativo) return; if(membroTemMovimento(m)){ bloq++; return; } delete m.media; delete m.modelo; m.etapas=etapasIguais(ne); ok++; });
+        } else { const r=aplicarModeloPagamento(c,modo,cfg,o.id); ok+=r.ok; bloq+=r.bloq; }
+      });
+      sincRetencoes(o);
+      logAcao('Forma de pagamento ('+desc+') — '+o.nomeObra+': '+cols.map(colabNome).join(', ')+' ('+ok+' vínculo(s))');
       save(DATA); render(); if(bloq) alert(bloq+' vínculo(s) não foram alterados (já têm pagamentos que impedem a mudança).');
     });
     document.querySelectorAll('.gcellv').forEach(i=>i.onchange=e=>{
