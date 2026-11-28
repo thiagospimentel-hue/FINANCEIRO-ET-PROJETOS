@@ -364,7 +364,7 @@ async function sbIniciar(){
   if(eu.role==='admin') SYNC.pend=sbLerPend();
   await sbCarregar(true);
   if(eu.role==='admin'&&window.__migCong){ window.__migCong=false; try{ save(DATA); }catch(e){} }
-  clearInterval(SB.poll); SB.poll=setInterval(()=>{ if(SESSION.role) sbCarregar(false); },20000);
+  clearInterval(SB.poll); SB.poll=setInterval(()=>{ if(SESSION.role) sbCarregar(false); if(SESSION.role==='admin') xtraPendCarregar(); },20000); if(eu.role==='admin') xtraPendCarregar(true);
 }
 async function sbBuscarDocs(){
   const out=[]; let ini=0;
@@ -429,6 +429,96 @@ function sbMontarLote(){
   Object.keys(fa).forEach(cid=>{ const k=fichaChave(fa[cid]); if(SYNC.lastF[cid]!==k){ ops.push({t:'ficha',cid,data:Object.assign({},fa[cid],{gerado_em:hojeISO()})}); fich[cid]=k; } });
   Object.keys(SYNC.lastF).forEach(cid=>{ if(!(cid in fa)){ ops.push({t:'ficha',cid,del:true}); fich[cid]=null; } });
   return {ops,docs,dels,fich};
+}
+
+// ===== Tarefas extras (colaborador solicita, admin aprova) e adiantamentos (admin lança, colaborador vê) =====
+SB.xtra={}; SB.xtraLoading={}; SB.extrasPend={}; SB.extrasPendT=0;
+const xBR=v=>(v===null||v===undefined||v==='')?'—':fmt(+v);
+const xSt={pendente:'Aguardando análise',aprovado:'Aprovada',recusado:'Recusada'};
+function adiantSaldo(ad){ let a=0,d=0; (ad||[]).forEach(x=>{ if(x.tipo==='desconto') d+=+x.valor||0; else a+=+x.valor||0; }); return {adiantado:a,descontado:d,saldo:Math.round((a-d)*100)/100}; }
+async function xtraCarregar(uid){
+  if(SB.xtraLoading[uid]) return; SB.xtraLoading[uid]=true;
+  try{
+    const q=encodeURIComponent(uid);
+    const [r1,r2]=await Promise.all([sbReq('/rest/v1/colab_extras?colaborador_id=eq.'+q+'&order=criado_em.desc'),sbReq('/rest/v1/colab_adiantamentos?colaborador_id=eq.'+q+'&order=data.desc,criado_em.desc')]);
+    if(!r1.ok) throw await sbErro(r1); if(!r2.ok) throw await sbErro(r2);
+    SB.xtra[uid]={extras:await r1.json(),adi:await r2.json()};
+  }catch(e){ SB.xtra[uid]={extras:[],adi:[],erro:e.message}; }
+  SB.xtraLoading[uid]=false; if(SESSION.role==='admin'&&TAB==='colaboradores') render();
+}
+async function xtraPendCarregar(forcar){
+  if(SESSION.role!=='admin') return; const agora=Date.now(); if(!forcar&&agora-SB.extrasPendT<60000) return; SB.extrasPendT=agora;
+  try{ const r=await sbReq('/rest/v1/colab_extras?status=eq.pendente&select=id,colaborador_id'); if(!r.ok) return; const l=await r.json(); const m={}; l.forEach(x=>{ m[x.colaborador_id]=(m[x.colaborador_id]||0)+1; });
+    const antes=JSON.stringify(SB.extrasPend); SB.extrasPend=m; if(JSON.stringify(m)!==antes&&TAB==='colaboradores') render(); }catch(e){}
+}
+function xtraBanner(){
+  const ids=Object.keys(SB.extrasPend||{}); if(!ids.length) return '';
+  const tot=ids.reduce((a,i)=>a+SB.extrasPend[i],0);
+  return `<div class="card" style="border-color:var(--warn,#e0a030);"><b>⏳ ${tot} solicitação(ões) de tarefa extra aguardando sua análise</b><div class="row-flex" style="flex-wrap:wrap;gap:6px;margin-top:6px;">${ids.map(i=>`<button class="btn secondary abrirColab" data-u="${esc(i)}">${esc(colabNome(i))} (${SB.extrasPend[i]})</button>`).join('')}</div></div>`;
+}
+function xtraAdminCard(u){
+  const d=SB.xtra[u.id];
+  if(!d){ if(!SB.xtraLoading[u.id]) setTimeout(()=>xtraCarregar(u.id),0); return `<div class="card"><h2>Adiantamentos e tarefas extras</h2><p class="small">Carregando…</p></div>`; }
+  const uid=esc(u.id); const sa=adiantSaldo(d.adi); const hoje=hojeISO();
+  const adRows=d.adi.map(a=>`<tr><td>${esc(isoToBr(a.data))}</td><td>${a.tipo==='desconto'?'Desconto (abatimento)':'Adiantamento'}</td><td class="num ${a.tipo==='desconto'?'pos':'neg'}">${fmt(+a.valor)}</td><td>${esc(a.obs||'')}</td><td><button class="btn danger adiDel" data-id="${esc(a.id)}" data-u="${uid}">x</button></td></tr>`).join('')||'<tr><td colspan="5" class="small">Nenhum adiantamento lançado.</td></tr>';
+  const exRows=d.extras.map(x=>{
+    let acao='';
+    if(x.status==='pendente') acao=`<div class="row-flex" style="gap:4px;flex-wrap:wrap;"><input type="number" step="0.01" min="0" class="pct-input xtraVal" data-id="${esc(x.id)}" value="${x.valor_solicitado!==null?x.valor_solicitado:''}" placeholder="R$ aprovado" style="width:110px;"><input type="text" class="xtraResp" data-id="${esc(x.id)}" placeholder="Resposta (opcional)" style="width:150px;"><button class="btn xtraAprovar" data-id="${esc(x.id)}" data-u="${uid}">Aprovar</button><button class="btn danger xtraRecusar" data-id="${esc(x.id)}" data-u="${uid}">Recusar</button></div>`;
+    else if(x.status==='aprovado') acao=`<div class="row-flex" style="gap:4px;flex-wrap:wrap;"><label class="small">pago R$ <input type="number" step="0.01" min="0" class="pct-input xtraPago" data-id="${esc(x.id)}" value="${+x.valor_pago||0}" style="width:100px;"></label><input type="date" class="xtraDtPg" data-id="${esc(x.id)}" value="${esc(x.data_pagto||hoje)}"><button class="btn secondary xtraPagar" data-id="${esc(x.id)}" data-u="${uid}">Salvar pagamento</button><button class="btn secondary xtraReabrir" data-id="${esc(x.id)}" data-u="${uid}" title="Voltar para análise">↺</button></div>`;
+    else acao=`<button class="btn secondary xtraReabrir" data-id="${esc(x.id)}" data-u="${uid}">Reanalisar</button>`;
+    return `<tr><td>${esc(isoToBr(x.data_tarefa))}</td><td>${esc(x.obra_nome||'—')}</td><td style="max-width:260px;">${esc(x.descricao)}</td><td class="num">${xBR(x.valor_solicitado)}</td><td>${xSt[x.status]||x.status}${x.resposta?`<div class="small">${esc(x.resposta)}</div>`:''}</td><td class="num">${xBR(x.valor_aprovado)}</td><td class="num">${x.status==='aprovado'?fmt(Math.max(0,(+x.valor_aprovado||0)-(+x.valor_pago||0))):'—'}</td><td>${acao}</td></tr>`;
+  }).join('')||'<tr><td colspan="8" class="small">Nenhuma solicitação de tarefa extra.</td></tr>';
+  const aReceberExtras=d.extras.filter(x=>x.status==='aprovado').reduce((a,x)=>a+Math.max(0,(+x.valor_aprovado||0)-(+x.valor_pago||0)),0);
+  return `<div class="card"><h2>Adiantamentos e tarefas extras — ${esc(u.nome)}</h2>
+    ${d.erro?`<p class="neg small">Erro ao carregar: ${esc(d.erro)}</p>`:''}
+    <h3 style="margin:8px 0 4px;">Adiantamentos <span class="small">(o colaborador vê esta lista na tela dele)</span></h3>
+    <p class="small">Adiantado <b>${fmt(sa.adiantado)}</b> · Descontado <b>${fmt(sa.descontado)}</b> · <b class="${sa.saldo>0.005?'neg':''}">Saldo a descontar ${fmt(sa.saldo)}</b></p>
+    <div class="row-flex" style="flex-wrap:wrap;gap:6px;margin-bottom:6px;"><select id="adiTipo"><option value="adiantamento">Adiantamento concedido</option><option value="desconto">Desconto (abatimento)</option></select><input type="date" id="adiData" value="${hoje}"><input type="number" step="0.01" min="0" id="adiValor" placeholder="Valor R$" style="width:120px;"><input type="text" id="adiObs" placeholder="Observação (opcional)" style="width:220px;"><button class="btn" id="adiAdd" data-u="${uid}">Lançar</button></div>
+    <div style="overflow-x:auto;"><table><tr><th>Data</th><th>Tipo</th><th class="num">Valor</th><th>Observação</th><th></th></tr>${adRows}</table></div>
+    <h3 style="margin:14px 0 4px;">Tarefas extras / adicionais solicitadas <span class="small">${aReceberExtras>0?'· extras aprovados a pagar: <b>'+fmt(aReceberExtras)+'</b>':''}</span></h3>
+    <div style="overflow-x:auto;"><table><tr><th>Data</th><th>Obra</th><th>Descrição</th><th class="num">Solicitado</th><th>Situação</th><th class="num">Aprovado</th><th class="num">A pagar</th><th></th></tr>${exRows}</table></div>
+  </div>`;
+}
+async function xtraRest(metodo,path,corpo){ const r=await sbReq('/rest/v1/'+path,{method:metodo,headers:{Prefer:'return=minimal'},body:corpo?JSON.stringify(corpo):undefined}); if(!r.ok) throw await sbErro(r); }
+function colabExtrasHtml(obras){
+  if(!(SB.on&&SESSION.role==='colab')) return '';
+  const f=SB.ficha||{}, ex=f.extras||[], ad=f.adiantamentos||[]; const sa=adiantSaldo(ad);
+  const adRows=ad.map(a=>`<tr><td>${esc(isoToBr(a.data))}</td><td>${a.tipo==='desconto'?'Desconto (abatido)':'Adiantamento recebido'}</td><td class="num ${a.tipo==='desconto'?'pos':''}">${fmt(+a.valor)}</td><td>${esc(a.obs||'')}</td></tr>`).join('');
+  const exRows=ex.map(x=>`<tr><td>${esc(isoToBr(x.data))}</td><td>${esc(x.obra||'—')}</td><td style="max-width:260px;">${esc(x.descricao)}</td><td class="num">${xBR(x.valorSolicitado)}</td><td><span class="small">${xSt[x.status]||esc(x.status)}</span>${x.resposta?`<div class="small">${esc(x.resposta)}</div>`:''}</td><td class="num">${xBR(x.valorAprovado)}</td><td class="num ${(+x.valorPago)>0?'pos':''}">${x.status==='aprovado'?fmt(+x.valorPago||0):'—'}</td></tr>`).join('');
+  return `<div class="card"><h2>Tarefas extras / adicionais</h2>
+    <p class="small" style="margin:2px 0 8px;">Fez algo além do combinado? Descreva aqui e envie para aprovação. O valor final é definido pelo responsável.</p>
+    <div class="grid2"><div class="field"><label>Obra</label><input type="text" id="xtraObra" list="xtraObras" placeholder="Obra (opcional)"><datalist id="xtraObras">${(obras||[]).map(o=>`<option value="${esc(o.nome)}"></option>`).join('')}</datalist></div>
+      <div class="field"><label>Data</label><input type="date" id="xtraData" value="${hojeISO()}"></div>
+      <div class="field" style="grid-column:1/-1;"><label>O que foi feito</label><textarea id="xtraDesc" rows="2" placeholder="Descreva a tarefa extra ou adicional"></textarea></div>
+      <div class="field"><label>Valor sugerido R$ (opcional)</label><input type="number" step="0.01" min="0" id="xtraValor" placeholder="0,00"></div></div>
+    <button class="btn" id="xtraEnviar" style="margin-top:8px;">Enviar para aprovação</button>
+    ${ex.length?`<div style="overflow-x:auto;margin-top:10px;"><table><tr><th>Data</th><th>Obra</th><th>Descrição</th><th class="num">Sugerido</th><th>Situação</th><th class="num">Aprovado</th><th class="num">Recebido</th></tr>${exRows}</table></div>`:'<p class="small" style="margin-top:8px;">Nenhuma solicitação enviada ainda.</p>'}</div>
+    <div class="card"><h2>Adiantamentos</h2>
+    ${ad.length?`<p class="small" style="margin:2px 0 8px;">Adiantado <b>${fmt(sa.adiantado)}</b> · Já descontado <b>${fmt(sa.descontado)}</b> · <b class="${sa.saldo>0.005?'neg':'pos'}">Saldo a descontar dos próximos pagamentos: ${fmt(sa.saldo)}</b></p><div style="overflow-x:auto;"><table><tr><th>Data</th><th>Tipo</th><th class="num">Valor</th><th>Observação</th></tr>${adRows}</table></div>`:'<p class="small">Nenhum adiantamento registrado.</p>'}</div>`;
+}
+function colabExtrasBind(){
+  const b=document.getElementById('xtraEnviar'); if(!b) return;
+  b.onclick=async()=>{
+    const desc=(document.getElementById('xtraDesc').value||'').trim(); if(desc.length<3){ alert('Descreva a tarefa.'); return; }
+    const v=document.getElementById('xtraValor').value; b.disabled=true;
+    try{ const r=await sbReq('/rest/v1/rpc/extra_criar',{method:'POST',body:JSON.stringify({p_obra:(document.getElementById('xtraObra').value||'').trim(),p_desc:desc,p_valor:v===''?null:Math.max(0,parseFloat(v)||0),p_data:document.getElementById('xtraData').value||null})}); if(!r.ok) throw await sbErro(r); await sbCarregarColab(); }
+    catch(e){ alert('Não foi possível enviar: '+e.message); b.disabled=false; }
+  };
+}
+function xtraBind(){
+  const rec=async(u)=>{ delete SB.xtra[u]; await xtraCarregar(u); xtraPendCarregar(true); };
+  const run=async(u,fn)=>{ try{ await fn(); await rec(u); }catch(e){ alert('Não foi possível salvar: '+e.message); } };
+  const adiAdd=document.getElementById('adiAdd'); if(adiAdd) adiAdd.onclick=()=>{ const u=adiAdd.dataset.u; const v=parseFloat(document.getElementById('adiValor').value)||0; if(!(v>0)){ alert('Informe o valor.'); return; }
+    const tipo=document.getElementById('adiTipo').value; const data=document.getElementById('adiData').value||hojeISO(); const obs=document.getElementById('adiObs').value.trim();
+    run(u,async()=>{ await xtraRest('POST','colab_adiantamentos',{colaborador_id:u,tipo,data,valor:Math.round(v*100)/100,obs}); logAcao((tipo==='desconto'?'Desconto de adiantamento':'Adiantamento')+' — '+colabNome(u)+' — '+fmt(v)); }); };
+  document.querySelectorAll('.adiDel').forEach(b=>b.onclick=()=>{ if(!confirm('Excluir este lançamento?')) return; run(b.dataset.u,async()=>{ await xtraRest('DELETE','colab_adiantamentos?id=eq.'+encodeURIComponent(b.dataset.id)); logAcao('Lançamento de adiantamento excluído — '+colabNome(b.dataset.u)); }); });
+  const val=(cls,id)=>{ const el=document.querySelector('.'+cls+'[data-id="'+id+'"]'); return el?el.value:''; };
+  document.querySelectorAll('.xtraAprovar').forEach(b=>b.onclick=()=>{ const v=parseFloat(val('xtraVal',b.dataset.id)); if(!(v>=0)){ alert('Informe o valor aprovado (pode ser 0).'); return; }
+    run(b.dataset.u,async()=>{ await xtraRest('PATCH','colab_extras?id=eq.'+encodeURIComponent(b.dataset.id),{status:'aprovado',valor_aprovado:Math.round(v*100)/100,resposta:val('xtraResp',b.dataset.id).slice(0,500),atualizado_em:new Date().toISOString()}); logAcao('Tarefa extra aprovada — '+colabNome(b.dataset.u)+' — '+fmt(v)); }); });
+  document.querySelectorAll('.xtraRecusar').forEach(b=>b.onclick=()=>{ if(!confirm('Recusar esta solicitação?')) return; run(b.dataset.u,async()=>{ await xtraRest('PATCH','colab_extras?id=eq.'+encodeURIComponent(b.dataset.id),{status:'recusado',valor_aprovado:null,resposta:val('xtraResp',b.dataset.id).slice(0,500),atualizado_em:new Date().toISOString()}); logAcao('Tarefa extra recusada — '+colabNome(b.dataset.u)); }); });
+  document.querySelectorAll('.xtraPagar').forEach(b=>b.onclick=()=>{ const v=Math.max(0,parseFloat(val('xtraPago',b.dataset.id))||0); const dt=val('xtraDtPg',b.dataset.id)||hojeISO();
+    run(b.dataset.u,async()=>{ await xtraRest('PATCH','colab_extras?id=eq.'+encodeURIComponent(b.dataset.id),{valor_pago:Math.round(v*100)/100,data_pagto:v>0?dt:null,atualizado_em:new Date().toISOString()}); logAcao('Pagamento de tarefa extra — '+colabNome(b.dataset.u)+' — '+fmt(v)); }); });
+  document.querySelectorAll('.xtraReabrir').forEach(b=>b.onclick=()=>{ run(b.dataset.u,async()=>{ await xtraRest('PATCH','colab_extras?id=eq.'+encodeURIComponent(b.dataset.id),{status:'pendente',valor_aprovado:null,valor_pago:0,data_pagto:null,atualizado_em:new Date().toISOString()}); }); });
 }
 async function sbEnviarLote(pe){
   let r;
@@ -3380,8 +3470,8 @@ function colaboradoresView(){
   const idxSel=DATA.colaboradores.findIndex(x=>x.id===(SEL_COLAB||OPEN_COLAB));
   if(idxSel>=0){ const ant=DATA.colaboradores[idxSel-1], prox=DATA.colaboradores[idxSel+1];
     return `<div class="row-flex" style="justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px;"><button class="btn secondary colabVoltar">← Voltar à lista (${DATA.colaboradores.length})</button>
-      <div class="row-flex" style="gap:6px;"><button class="btn secondary abrirColab" ${ant?`data-u="${esc(ant.id)}" title="${esc(ant.nome)}"`:'disabled'}>‹ Anterior</button><span class="small">${idxSel+1} de ${DATA.colaboradores.length}</span><button class="btn secondary abrirColab" ${prox?`data-u="${esc(prox.id)}" title="${esc(prox.nome)}"`:'disabled'}>Próximo ›</button></div></div>${rows}`; }
-  return `${conviteBox()}${convidarCard()}${listaCard}<div class="card"><h2>Minhas empresas (CNPJ)</h2>
+      <div class="row-flex" style="gap:6px;"><button class="btn secondary abrirColab" ${ant?`data-u="${esc(ant.id)}" title="${esc(ant.nome)}"`:'disabled'}>‹ Anterior</button><span class="small">${idxSel+1} de ${DATA.colaboradores.length}</span><button class="btn secondary abrirColab" ${prox?`data-u="${esc(prox.id)}" title="${esc(prox.nome)}"`:'disabled'}>Próximo ›</button></div></div>${rows}${SB.on&&SESSION.role==='admin'?xtraAdminCard(DATA.colaboradores[idxSel]):''}`; }
+  return `${conviteBox()}${convidarCard()}${xtraBanner()}${listaCard}<div class="card"><h2>Minhas empresas (CNPJ)</h2>
       <p class="small">Cadastre seus CNPJs — na tela da obra você seleciona qual deles é a empresa contratada (para futuramente separar o faturamento por empresa).</p>
       ${empresasRows}
       <button class="btn secondary" id="addEmpresa" style="margin-top:10px;">+ Nova empresa</button>
@@ -3514,6 +3604,7 @@ function colabPagamentosView(){
     </div></div>
     ${confHtml}
     ${obraCards}
+    ${colabExtrasHtml(obrasDoColab)}
     <div class="card"><h2>Pagamentos recebidos</h2><table><tr><th>Data</th><th>Obra</th><th>Etapa</th><th class="num">Valor</th></tr>${recRows}</table></div>
     <p class="muted">Você só visualiza seus próprios valores. Dados de clientes e o financeiro completo são restritos ao Admin.</p>`;
 }
@@ -3708,6 +3799,7 @@ function attachMain(){
   const mb=document.getElementById('menuBtn'); if(mb) mb.onclick=()=>{ MENU_ABERTO=!MENU_ABERTO; render(); };
 
   if(SESSION.role==='colab'){
+    colabExtrasBind();
     document.querySelectorAll('.chipSit').forEach(c=>c.onclick=()=>{FILTER_MEUS_SIT=c.dataset.s;render();});
     const mo=document.getElementById('meusObra'); if(mo) mo.onchange=e=>{FILTER_MEUS_OBRA=e.target.value;render();};
     document.querySelectorAll('.minhaConclusao').forEach(cb=>cb.onchange=e=>{
@@ -4296,6 +4388,7 @@ function attachMain(){
       if(r.bloq) alert(r.bloq+' vínculo(s) não foram alterados: grupo travado (destrave antes), valor já pago maior que o novo total ou retenção já liberada.');
       save(DATA); setTimeout(render,0);
     });
+    xtraBind();
     document.querySelectorAll('.abrirColab').forEach(b=>b.onclick=e=>{ e.stopPropagation(); if(!b.dataset.u) return; SEL_COLAB=b.dataset.u; OPEN_COLAB=null; render(); window.scrollTo(0,0); });
     document.querySelectorAll('.colabLinha').forEach(tr=>tr.onclick=()=>{ SEL_COLAB=tr.dataset.u; OPEN_COLAB=null; render(); window.scrollTo(0,0); });
     document.querySelectorAll('.colabVoltar').forEach(b=>b.onclick=()=>{ SEL_COLAB=null; OPEN_COLAB=null; render(); window.scrollTo(0,0); });
