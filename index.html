@@ -1522,7 +1522,7 @@ function equipeGridHtml(obra,arr){
       const mi=M.cel[c+'|'+b.id]; const m=mi!==undefined?eq[mi]:null;
       const v=m?equipeMembroValor(obra,m):0; totalVal+=v;
       if(m){ somaCol[b.id].pct+=(m.pct||0); somaCol[b.id].val+=v; }
-      return `<td class="num"><input type="number" step="0.1" min="0" class="pct-input gcell" data-o="${oid}" data-c="${esc(c)}" data-b="${esc(b.id)}" value="${m&&m.pct?m.pct:''}" placeholder="—">${m&&m.pct?`<div class="small">${fmt(v)}</div>`:''}</td>`;
+      return `<td class="num"><input type="number" step="0.1" min="0" class="pct-input gcell" style="width:64px;" data-o="${oid}" data-c="${esc(c)}" data-b="${esc(b.id)}" value="${m&&m.pct?m.pct:''}" placeholder="%"><input type="number" step="0.01" min="0" class="pct-input gcellv" style="width:104px;margin-top:3px;" data-o="${oid}" data-c="${esc(c)}" data-b="${esc(b.id)}" value="${m&&v?Math.round(v*100)/100:''}" placeholder="R$" title="Valor em R$ (o % é calculado automaticamente)"></td>`;
     }).join('');
     const hist=todos.some(mi=>equipeTemHistorico(eq[mi]));
     const aberto=!!GRID_ABERTO[obra.id+'|'+c];
@@ -1802,7 +1802,7 @@ function equipeGridSet(obraId,colab,base,pct){
   const obra=DATA.obras.find(o=>o.id===obraId); if(!obra) return;
   obra.equipe=obra.equipe||[];
   const M=equipeGridModelo(obra); const mi=M.cel[colab+'|'+base];
-  pct=Math.max(0,Math.round((parseFloat(pct)||0)*1e4)/1e4);
+  pct=Math.max(0,Math.round((parseFloat(pct)||0)*1e6)/1e6);
   if(mi!==undefined){
     const m=obra.equipe[mi];
     if(pct>0){ if(m.pct!==pct) descongelarAuto(m); m.pct=pct; }
@@ -2374,7 +2374,7 @@ function obrasView(){
           <div class="row-flex">
             <select class="equipecolab" data-o="${esc(obra.id)}" data-i="${mi}">${colabOptions(m.colaboradorId)}</select>
             <input type="text" class="equipepapel" list="papeisEquipe" data-o="${esc(obra.id)}" data-i="${mi}" value="${esc(m.papel||'')}" placeholder="Cargo (conforme cadastro)" style="width:160px;">
-            <input type="number" step="0.1" class="pct-input equipepct" data-o="${esc(obra.id)}" data-i="${mi}" value="${m.pct||0}">%
+            <input type="number" step="0.1" class="pct-input equipepct" data-o="${esc(obra.id)}" data-i="${mi}" value="${m.pct||0}">% <input type="number" step="0.01" min="0" class="pct-input equipeval" style="width:110px;" data-o="${esc(obra.id)}" data-i="${mi}" value="${Math.round(valor*100)/100}" title="Valor em R$ (o % é calculado automaticamente)">
           </div>
           <div class="row-flex">
             <span class="small"><b>${fmt(valor)}</b> (${baseLabel})</span>
@@ -3805,6 +3805,11 @@ function attachMain(){
     });
     document.querySelectorAll('.equipepapel').forEach(i=>i.onchange=e=>{const obra=DATA.obras.find(o=>o.id===i.dataset.o);obra.equipe[i.dataset.i].papel=e.target.value;save(DATA);render();});
     document.querySelectorAll('.eqmodo').forEach(b=>b.onclick=()=>{EQUIPE_MODO=b.dataset.m;render();});
+    document.querySelectorAll('.gcellv').forEach(i=>i.onchange=e=>{
+      const o=DATA.obras.find(x=>x.id===i.dataset.o); if(!o) return;
+      const base=baseValorMembro(o,{baseIds:i.dataset.b?[i.dataset.b]:[]}); const val=parseFloat(e.target.value)||0;
+      if(val>0&&!(base>0)){ alert('Esta disciplina não tem valor líquido para calcular o percentual.'); render(); return; }
+      equipeGridSet(i.dataset.o,i.dataset.c,i.dataset.b,base>0?val/base*100:0); save(DATA); setTimeout(render,0); });
     document.querySelectorAll('.gcell').forEach(i=>i.onchange=e=>{ equipeGridSet(i.dataset.o,i.dataset.c,i.dataset.b,e.target.value); save(DATA); setTimeout(render,0); });
     document.querySelectorAll('.gcargo').forEach(i=>i.onchange=e=>{ const o=DATA.obras.find(x=>x.id===i.dataset.o); (o.equipe||[]).forEach(m=>{ if(m.colaboradorId===i.dataset.c){ m.papel=e.target.value; ajustaEtapasPapel(m); } }); save(DATA); setTimeout(render,0); });
     document.querySelectorAll('.gallbtn').forEach(b=>b.onclick=()=>{
@@ -3836,6 +3841,7 @@ function attachMain(){
       const o=DATA.obras.find(x=>x.id===b.dataset.o); if(!o) return;
       (o.equipe||[]).forEach(m=>{ if(m.colaboradorId===b.dataset.c) m.inativo=true; }); logAcao('Integrante inativado: '+colabNome(b.dataset.c)+' — '+o.nomeObra); save(DATA); render();
     });
+    document.querySelectorAll('.equipeval').forEach(i=>i.onchange=e=>{const obra=DATA.obras.find(o=>o.id===i.dataset.o);const mq=obra.equipe[i.dataset.i]; const base=baseValorMembro(obra,mq), val=parseFloat(e.target.value)||0; if(!(base>0)){ render(); return; } const nv=Math.round(val/base*1e8)/1e6; if(mq.pct!==nv) descongelarAuto(mq); mq.pct=nv; save(DATA);render();});
     document.querySelectorAll('.equipepct').forEach(i=>i.onchange=e=>{const obra=DATA.obras.find(o=>o.id===i.dataset.o);const mq=obra.equipe[i.dataset.i], nv=parseFloat(e.target.value)||0; if(mq.pct!==nv) descongelarAuto(mq); mq.pct=nv;save(DATA);render();});
     document.querySelectorAll('.addserv').forEach(b=>b.onclick=()=>{
       const obra=DATA.obras.find(o=>o.id===b.dataset.o);
