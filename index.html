@@ -383,7 +383,8 @@ const fichaChave=f=>{ const x=Object.assign({},f); delete x.gerado_em; return ca
 async function sbCarregarColab(){
   try{
     const r=await sbReq('/rest/v1/rpc/colab_dados',{method:'POST',body:'{}'}); if(!r.ok) throw await sbErro(r);
-    const f=await r.json(); SB.ficha=f; SB.carregando=false; SB.erro='';
+    const f=await r.json(); const igual=SYNC.initialized&&SB.ficha&&!SB.carregando&&!SB.erro&&JSON.stringify(SB.ficha)===JSON.stringify(f); SB.ficha=f; SB.carregando=false; SB.erro='';
+    if(igual){ setSync('ok'); return; }
     const novo=emptyData(); novo.colaboradores=[f.colaborador||{id:SESSION.userId,nome:'',cargo:''}]; ensureTiposPadrao(novo); DATA=novo;
     SYNC.initialized=true; setSync('ok'); syncRender();
   }catch(e){ SB.carregando=false; SB.erro=e.message; setSync('error',e); if(!SYNC.initialized) render(); }
@@ -447,14 +448,16 @@ async function xtraCarregar(uid){
   SB.xtraLoading[uid]=false; if(SESSION.role==='admin'&&TAB==='colaboradores') render();
 }
 async function xtraPendCarregar(forcar){
-  if(SESSION.role!=='admin') return; const agora=Date.now(); if(!forcar&&agora-SB.extrasPendT<60000) return; SB.extrasPendT=agora;
+  if(SESSION.role!=='admin') return; const agora=Date.now(); if(!forcar&&agora-SB.extrasPendT<15000) return; SB.extrasPendT=agora;
   try{ const r=await sbReq('/rest/v1/colab_extras?status=eq.pendente&select=id,colaborador_id'); if(!r.ok) return; const l=await r.json(); const m={}; l.forEach(x=>{ m[x.colaborador_id]=(m[x.colaborador_id]||0)+1; });
-    const antes=JSON.stringify(SB.extrasPend); SB.extrasPend=m; if(JSON.stringify(m)!==antes&&TAB==='colaboradores') render(); }catch(e){}
+    const antes=JSON.stringify(SB.extrasPend); SB.extrasPend=m; if(JSON.stringify(m)!==antes) syncRender(); }catch(e){}
 }
+document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closest('.xtraAbrir'); if(!b||!b.dataset.u) return; SEL_COLAB=b.dataset.u; OPEN_COLAB=null; TAB='colaboradores'; render(); window.scrollTo(0,0); });
+function xtraTotalPend(){ return Object.values(SB.extrasPend||{}).reduce((a,n)=>a+n,0); }
 function xtraBanner(){
   const ids=Object.keys(SB.extrasPend||{}); if(!ids.length) return '';
   const tot=ids.reduce((a,i)=>a+SB.extrasPend[i],0);
-  return `<div class="card" style="border-color:var(--warn,#e0a030);"><b>⏳ ${tot} solicitação(ões) de tarefa extra aguardando sua análise</b><div class="row-flex" style="flex-wrap:wrap;gap:6px;margin-top:6px;">${ids.map(i=>`<button class="btn secondary abrirColab" data-u="${esc(i)}">${esc(colabNome(i))} (${SB.extrasPend[i]})</button>`).join('')}</div></div>`;
+  return `<div class="card" style="border-color:var(--warn,#e0a030);"><b>⏳ ${tot} solicitação(ões) de tarefa extra aguardando sua análise</b><div class="row-flex" style="flex-wrap:wrap;gap:6px;margin-top:6px;">${ids.map(i=>`<button class="btn secondary xtraAbrir" data-u="${esc(i)}">${esc(colabNome(i))} (${SB.extrasPend[i]})</button>`).join('')}</div></div>`;
 }
 function xtraAdminCard(u){
   const d=SB.xtra[u.id];
@@ -483,6 +486,7 @@ function xtraAdminCard(u){
   </div>`;
 }
 async function xtraRest(metodo,path,corpo){ const r=await sbReq('/rest/v1/'+path,{method:metodo,headers:{Prefer:'return=minimal'},body:corpo?JSON.stringify(corpo):undefined}); if(!r.ok) throw await sbErro(r); }
+let XTRA_DRAFT={obra:'',data:'',desc:'',valor:''}, XTRA_MSG='';
 function colabExtrasHtml(obras){
   if(!(SB.on&&SESSION.role==='colab')) return '';
   const f=SB.ficha||{}, ex=f.extras||[], ad=f.adiantamentos||[]; const sa=adiantSaldo(ad);
@@ -490,11 +494,11 @@ function colabExtrasHtml(obras){
   const exRows=ex.map(x=>`<tr><td>${esc(isoToBr(x.data))}</td><td>${esc(x.obra||'—')}</td><td style="max-width:260px;">${esc(x.descricao)}</td><td class="num">${xBR(x.valorSolicitado)}</td><td><span class="small">${xSt[x.status]||esc(x.status)}</span>${x.resposta?`<div class="small">${esc(x.resposta)}</div>`:''}</td><td class="num">${xBR(x.valorAprovado)}</td><td class="num ${(+x.valorPago)>0?'pos':''}">${x.status==='aprovado'?fmt(+x.valorPago||0):'—'}</td><td>${x.status==='pendente'?`<button class="btn danger xtraCDel" data-id="${esc(x.id)}">Excluir</button>`:''}</td></tr>`).join('');
   return `<div class="card"><h2>Tarefas extras / adicionais</h2>
     <p class="small" style="margin:2px 0 8px;">Fez algo além do combinado, em qualquer obra (mesmo uma em que você não está na equipe)? Informe a obra, descreva e envie para aprovação. O valor final é definido pelo responsável.</p>
-    <div class="grid2"><div class="field"><label>Obra / projeto</label><input type="text" id="xtraObra" list="xtraObras" maxlength="200" placeholder="Digite o nome da obra (pode ser uma em que você não está envolvido)"><datalist id="xtraObras">${(obras||[]).map(o=>`<option value="${esc(o.nome)}"></option>`).join('')}</datalist></div>
-      <div class="field"><label>Data</label><input type="date" id="xtraData" value="${hojeISO()}"></div>
-      <div class="field" style="grid-column:1/-1;"><label>O que foi feito</label><textarea id="xtraDesc" rows="2" placeholder="Descreva a tarefa extra ou adicional"></textarea></div>
-      <div class="field"><label>Valor sugerido R$ (opcional)</label><input type="number" step="0.01" min="0" id="xtraValor" placeholder="0,00"></div></div>
-    <button class="btn" id="xtraEnviar" style="margin-top:8px;">Enviar para aprovação</button>
+    <div class="grid2"><div class="field"><label>Obra / projeto</label><input type="text" id="xtraObra" list="xtraObras" maxlength="200" value="${esc(XTRA_DRAFT.obra)}" placeholder="Digite o nome da obra (pode ser uma em que você não está envolvido)"><datalist id="xtraObras">${(obras||[]).map(o=>`<option value="${esc(o.nome)}"></option>`).join('')}</datalist></div>
+      <div class="field"><label>Data</label><input type="date" id="xtraData" value="${esc(XTRA_DRAFT.data||hojeISO())}"></div>
+      <div class="field" style="grid-column:1/-1;"><label>O que foi feito</label><textarea id="xtraDesc" rows="2" placeholder="Descreva a tarefa extra ou adicional">${esc(XTRA_DRAFT.desc)}</textarea></div>
+      <div class="field"><label>Valor sugerido R$ (opcional)</label><input type="number" step="0.01" min="0" id="xtraValor" value="${esc(XTRA_DRAFT.valor)}" placeholder="0,00"></div></div>
+    <button class="btn" id="xtraEnviar" style="margin-top:8px;">Enviar para aprovação</button>${XTRA_MSG?`<div class="aviso" style="margin-top:8px;">${esc(XTRA_MSG)}</div>`:''}
     ${ex.length?`<div style="overflow-x:auto;margin-top:10px;"><table><tr><th>Data</th><th>Obra</th><th>Descrição</th><th class="num">Sugerido</th><th>Situação</th><th class="num">Aprovado</th><th class="num">Recebido</th><th></th></tr>${exRows}</table></div>`:'<p class="small" style="margin-top:8px;">Nenhuma solicitação enviada ainda.</p>'}</div>
     <div class="card"><h2>Adiantamentos</h2>
     ${ad.length?`<p class="small" style="margin:2px 0 8px;">Adiantado <b>${fmt(sa.adiantado)}</b> · Já descontado <b>${fmt(sa.descontado)}</b> · <b class="${sa.saldo>0.005?'neg':'pos'}">Saldo a descontar dos próximos pagamentos: ${fmt(sa.saldo)}</b></p><div style="overflow-x:auto;"><table><tr><th>Data</th><th>Tipo</th><th class="num">Valor</th><th>Observação</th></tr>${adRows}</table></div>`:'<p class="small">Nenhum adiantamento registrado.</p>'}</div>`;
@@ -503,10 +507,11 @@ function colabExtrasBind(){
   document.querySelectorAll('.xtraCDel').forEach(d=>d.onclick=async()=>{ if(!confirm('Excluir esta solicitação?')) return; d.disabled=true;
     try{ const r=await sbReq('/rest/v1/rpc/extra_excluir',{method:'POST',body:JSON.stringify({p_id:d.dataset.id})}); if(!r.ok) throw await sbErro(r); await sbCarregarColab(); }catch(e){ alert('Não foi possível excluir: '+e.message); d.disabled=false; } });
   const b=document.getElementById('xtraEnviar'); if(!b) return;
+  [['xtraObra','obra'],['xtraData','data'],['xtraDesc','desc'],['xtraValor','valor']].forEach(([id,k])=>{ const el=document.getElementById(id); if(el) el.oninput=el.onchange=()=>{ XTRA_DRAFT[k]=el.value; XTRA_MSG=''; }; });
   b.onclick=async()=>{
     const desc=(document.getElementById('xtraDesc').value||'').trim(); if(desc.length<3){ alert('Descreva a tarefa.'); return; }
     const v=document.getElementById('xtraValor').value; b.disabled=true;
-    try{ const r=await sbReq('/rest/v1/rpc/extra_criar',{method:'POST',body:JSON.stringify({p_obra:(document.getElementById('xtraObra').value||'').trim(),p_desc:desc,p_valor:v===''?null:Math.max(0,parseFloat(v)||0),p_data:document.getElementById('xtraData').value||null})}); if(!r.ok) throw await sbErro(r); await sbCarregarColab(); }
+    try{ const r=await sbReq('/rest/v1/rpc/extra_criar',{method:'POST',body:JSON.stringify({p_obra:(document.getElementById('xtraObra').value||'').trim(),p_desc:desc,p_valor:v===''?null:Math.max(0,parseFloat(v)||0),p_data:document.getElementById('xtraData').value||null})}); if(!r.ok) throw await sbErro(r); XTRA_DRAFT={obra:'',data:'',desc:'',valor:''}; XTRA_MSG='✓ Solicitação enviada! Ela aparece na lista abaixo e o responsável vai analisar.'; SB.ficha=Object.assign({},SB.ficha,{}); await sbCarregarColab(); render(); }
     catch(e){ alert('Não foi possível enviar: '+e.message); b.disabled=false; }
   };
 }
@@ -1475,14 +1480,14 @@ function mainView(){
   const nome=SESSION.role==='admin'?'Admin / Financeiro':DATA.colaboradores.find(u=>u.id===SESSION.userId)?.nome;
   const admin=SESSION.role==='admin';
   const nPend=aprovacoesPendentes().length;
-  const tabBtn=(k,l)=>`<button data-tab="${k}" class="${TAB===k?'active':''}">${ico(k)}<span>${l}</span>${k==='aprovacoes'&&nPend?`<em class="badgeN">${nPend}</em>`:''}</button>`;
+  const tabBtn=(k,l)=>`<button data-tab="${k}" class="${TAB===k?'active':''}">${ico(k)}<span>${l}</span>${k==='aprovacoes'&&nPend?`<em class="badgeN">${nPend}</em>`:''}${k==='colaboradores'&&xtraTotalPend()?`<em class="badgeN">${xtraTotalPend()}</em>`:''}</button>`;
   const tabsHtml=admin?`<nav class="tabs">
       ${tabBtn('dashboard','Dashboard')}${tabBtn('aprovacoes','Aprovações')}${tabBtn('obras','Obras / Clientes')}${tabBtn('resumo','Resumo p/ Cobrança')}${tabBtn('incc','Reajuste INCC')}${tabBtn('contas','Contas a pagar')}${tabBtn('pagmes','Equipe no mês')}${tabBtn('fixas','Despesas fixas')}${tabBtn('caixa','Fluxo de Caixa')}${tabBtn('colaboradores','Colaboradores')}
     </nav>`:'';
   let body='';
   if(admin){
-    if(TAB==='dashboard') body=dashboardView();
-    else if(TAB==='aprovacoes') body=aprovacoesView();
+    if(TAB==='dashboard') body=xtraBanner()+dashboardView();
+    else if(TAB==='aprovacoes') body=xtraBanner()+aprovacoesView();
     else if(TAB==='obras') body=obrasView();
     else if(TAB==='resumo') body=resumoView();
     else if(TAB==='incc') body=inccView();

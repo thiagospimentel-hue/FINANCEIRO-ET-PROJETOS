@@ -17,11 +17,21 @@ const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwrig
   const call=await p.evaluate(()=>window.__calls.find(c=>c[0].includes('extra_criar')));
   T('chama extra_criar com os dados', call&&JSON.parse(call[1]).p_desc==='Revisão extra do projeto'&&JSON.parse(call[1]).p_valor===400, call);
   T('lista mostra a solicitação aprovada', (await p.innerText('body')).includes('Ajuste extra'));
+  // rascunho preservado quando a tela se atualiza sozinha (poll) enquanto digita
+  await p.fill('#xtraDesc','texto longo que estava sendo digitado'); await p.focus('#xtraDesc');
+  await p.evaluate(()=>{ syncRender(); }); // deferido: campo em foco
+  await p.click('#xtraObra'); await p.evaluate(()=>{ render(); });
+  T('rascunho da descrição sobrevive a re-render', await p.inputValue('#xtraDesc')==='texto longo que estava sendo digitado');
+  await p.evaluate(()=>{ SB.ficha.extras=[]; });
   // ----- visão do admin
   await p.evaluate(()=>{ SESSION={role:'admin'}; DATA.colaboradores=[{id:'u1',nome:'ANA',cargo:'Det'}]; DATA.obras=[]; TAB='colaboradores'; SEL_COLAB='u1';
     SB.xtra['u1']={extras:[{id:'e9',colaborador_id:'u1',obra_nome:'Obra Y',descricao:'Tarefa pendente',valor_solicitado:250,data_tarefa:'2026-11-28',status:'pendente',valor_aprovado:null,valor_pago:0,data_pagto:null,resposta:''}],adi:[{id:'a1',tipo:'adiantamento',data:'2026-11-20',valor:1000,obs:'vale'}]};
     window.__calls=[]; render(); });
   T('admin vê card com pendente e adiantamento', (await p.innerText('body')).includes('Tarefa pendente')&&(await p.innerText('body')).includes('Saldo a descontar'));
+  await p.evaluate(()=>{ SB.extrasPend={u1:1}; TAB='dashboard'; render(); });
+  T('banner de pendências no dashboard', (await p.innerText('body')).includes('aguardando sua análise'));
+  await p.click('.xtraAbrir'); await p.waitForTimeout(100);
+  T('clique no aviso abre o colaborador', await p.evaluate(()=>TAB==='colaboradores'&&SEL_COLAB==='u1'));
   await p.fill('.xtraVal','200'); await p.click('.xtraAprovar'); await p.waitForTimeout(200);
   const pc=await p.evaluate(()=>window.__calls.find(c=>c[0].includes('colab_extras?id=eq.e9')));
   T('aprovar envia PATCH com valor aprovado', pc&&JSON.parse(pc[1]).status==='aprovado'&&JSON.parse(pc[1]).valor_aprovado===200, pc);
