@@ -1365,7 +1365,8 @@ function render(){
   attachSync();
   attachBaixas();
 }
-let CONVITE_ATUAL=null, CONVITE_EMAIL=null;
+let CONVITE_ATUAL=null, CONVITE_EMAIL=null, CONVITE_LOTE=null, CONVITE_LOTE_BUSY=false;
+const semAcessoLista=()=>(DATA.colaboradores||[]).filter(c=>{ const em=String(c.email||'').trim().toLowerCase(); return em && !(SB.acessos||[]).some(a=>a.colaborador_id===c.id||String(a.email||'').toLowerCase()===em); });
 function genSenha(){ const a='abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789'; const r=crypto.getRandomValues(new Uint32Array(10)); return Array.from(r,x=>a[x%a.length]).join(''); }
 function conviteTexto(c){
   return 'Olá, '+(c.nome||'').split(' ')[0]+'! Você foi convidado(a) para o sistema financeiro da ET Engenharia e Projetos.\n\nAcesse: '+location.origin+location.pathname+'\nE-mail: '+c.email+'\nSenha inicial: '+c.senha+'\n\nNo primeiro acesso, troque a senha em "Alterar senha".';
@@ -1380,6 +1381,19 @@ function conviteBox(){
     <div class="row-flex" style="margin-top:8px;"><button class="btn" id="cvCopiar">Copiar convite</button>
       <button class="btn secondary" id="cvZap">Enviar por WhatsApp</button>
       <button class="btn secondary" id="cvFechar">Fechar</button></div></div>`;
+}
+function conviteLoteCard(){
+  if(!SB.on) return '';
+  const falta=semAcessoLista();
+  if(CONVITE_LOTE) return `<div class="card" style="border-color:var(--ok,#1a7f4b);"><h2>Convites gerados (${CONVITE_LOTE.length})</h2>
+    <p class="small"><b>As senhas só aparecem aqui agora.</b> Envie cada mensagem; depois de fechar, use "Redefinir senha" no cadastro da pessoa para gerar outra.</p>
+    ${CONVITE_LOTE.map((c,i)=>`<div class="row-flex" style="justify-content:space-between;gap:8px;border-top:1px solid var(--border);padding:6px 0;"><span><b>${esc(c.nome)}</b> <span class="small muted">${esc(c.email)}</span></span><span>${c.erro?`<span class="small" style="color:var(--bad);">${esc(c.erro)}</span>`:`<button class="btn secondary clCopiar" data-i="${i}">Copiar</button> <button class="btn secondary clZap" data-i="${i}">WhatsApp</button>`}</span></div>`).join('')}
+    <div class="row-flex" style="margin-top:8px;"><button class="btn" id="clCopiarTodos">Copiar todos</button> <button class="btn secondary" id="clFechar">Fechar</button></div></div>`;
+  if(!falta.length) return '';
+  return `<div class="card"><h2>Convites em lote</h2>
+    <p class="small">${falta.length} colaborador(es) com e-mail cadastrado ainda sem acesso: ${esc(falta.map(c=>c.nome.split(' ')[0]).join(', '))}.</p>
+    <button class="btn" id="clGerar">Gerar acesso e mensagem de convite para todos</button>
+    <p class="small muted">Cria o login (e-mail do cadastro + senha inicial) e monta uma mensagem pronta com o link para você enviar por WhatsApp. Nenhum e-mail é disparado.</p></div>`;
 }
 function convidarCard(){
   if(!SB.on) return '';
@@ -3562,7 +3576,7 @@ function colaboradoresView(){
   if(idxSel>=0){ const ant=DATA.colaboradores[idxSel-1], prox=DATA.colaboradores[idxSel+1];
     return `<div class="row-flex" style="justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px;"><button class="btn secondary colabVoltar">← Voltar à lista (${DATA.colaboradores.length})</button>
       <div class="row-flex" style="gap:6px;"><button class="btn secondary abrirColab" ${ant?`data-u="${esc(ant.id)}" title="${esc(ant.nome)}"`:'disabled'}>‹ Anterior</button><span class="small">${idxSel+1} de ${DATA.colaboradores.length}</span><button class="btn secondary abrirColab" ${prox?`data-u="${esc(prox.id)}" title="${esc(prox.nome)}"`:'disabled'}>Próximo ›</button></div></div>${rows}${SB.on&&SESSION.role==='admin'?xtraAdminCard(DATA.colaboradores[idxSel]):''}`; }
-  return `${conviteBox()}${convidarCard()}${xtraBanner()}${listaCard}<div class="card"><h2>Minhas empresas (CNPJ)</h2>
+  return `${conviteBox()}${conviteLoteCard()}${convidarCard()}${xtraBanner()}${listaCard}<div class="card"><h2>Minhas empresas (CNPJ)</h2>
       <p class="small">Cadastre seus CNPJs — na tela da obra você seleciona qual deles é a empresa contratada (para futuramente separar o faturamento por empresa).</p>
       ${empresasRows}
       <button class="btn secondary" id="addEmpresa" style="margin-top:10px;">+ Nova empresa</button>
@@ -4399,6 +4413,20 @@ function attachMain(){
   if(TAB==='colaboradores' && SESSION.role==='admin'){
     const acMsg=(u,t,ok)=>{ const el=document.querySelector('.acMsg[data-u="'+u+'"]'); if(el){ el.textContent=t; el.style.color=ok?'var(--ok,#1a7f4b)':'var(--bad)'; } };
     const cvEF=document.getElementById('cvEmailFechar'); if(cvEF) cvEF.onclick=()=>{ CONVITE_EMAIL=null; render(); };
+    const clG=document.getElementById('clGerar');
+    if(clG) clG.onclick=async()=>{
+      if(CONVITE_LOTE_BUSY) return; const falta=semAcessoLista();
+      if(!confirm('Criar o acesso de '+falta.length+' colaborador(es) agora? Nenhum e-mail será enviado; você receberá as mensagens prontas.')) return;
+      CONVITE_LOTE_BUSY=true; clG.disabled=true; const out=[];
+      for(let i=0;i<falta.length;i++){ const c=falta[i], senha=genSenha(), email=String(c.email).trim().toLowerCase(); clG.textContent='Criando '+(i+1)+' de '+falta.length+'…';
+        try{ await sbAcesso('criar',email,{senha,colaboradorId:c.id}); out.push({nome:c.nome,email,senha,tel:c.telefone||''}); logAcao('Acesso criado para '+c.nome); }
+        catch(err){ out.push({nome:c.nome,email,erro:err.message}); } }
+      CONVITE_LOTE_BUSY=false; await sbRecarregarAcessos(); CONVITE_LOTE=out; render();
+    };
+    document.querySelectorAll('.clCopiar').forEach(b=>b.onclick=async()=>{ try{ await navigator.clipboard.writeText(conviteTexto(CONVITE_LOTE[+b.dataset.i])); b.textContent='✔ Copiado'; }catch(e){ b.textContent='Não copiou'; } });
+    document.querySelectorAll('.clZap').forEach(b=>b.onclick=()=>{ const c=CONVITE_LOTE[+b.dataset.i], tel=(c.tel||'').replace(/\D/g,''), n=tel?(tel.length<=11?'55'+tel:tel):''; window.open('https://wa.me/'+n+'?text='+encodeURIComponent(conviteTexto(c)),'_blank'); });
+    const clT=document.getElementById('clCopiarTodos'); if(clT) clT.onclick=async()=>{ try{ await navigator.clipboard.writeText(CONVITE_LOTE.filter(c=>!c.erro).map(c=>conviteTexto(c)).join('\n\n----------\n\n')); clT.textContent='✔ Copiado'; }catch(e){ clT.textContent='Não copiou'; } };
+    const clF=document.getElementById('clFechar'); if(clF) clF.onclick=()=>{ CONVITE_LOTE=null; render(); };
     const cvC=document.getElementById('cvCopiar');
     if(cvC){
       cvC.onclick=async()=>{ const t=conviteTexto(CONVITE_ATUAL); try{ await navigator.clipboard.writeText(t); cvC.textContent='Copiado ✔'; }catch(e){ const ta=document.getElementById('cvTexto'); ta.select(); document.execCommand('copy'); cvC.textContent='Copiado ✔'; } };
