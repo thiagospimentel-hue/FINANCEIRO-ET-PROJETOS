@@ -433,7 +433,7 @@ function sbMontarLote(){
 }
 
 // ===== Tarefas extras (colaborador solicita, admin aprova) e adiantamentos (admin lança, colaborador vê) =====
-SB.xtra={}; SB.xtraLoading={}; SB.extrasPend={}; SB.extrasApr={}; SB.extrasPendT=0;
+SB.xtra={}; SB.xtraLoading={}; SB.extrasPend={}; SB.extrasApr={}; SB.extrasLista=[]; SB.extrasPendT=0;
 const xBR=v=>(v===null||v===undefined||v==='')?'—':fmt(+v);
 const xSt={pendente:'Aguardando análise',aprovado:'Aprovada',recusado:'Recusada'};
 function adiantSaldo(ad){ let a=0,d=0; (ad||[]).forEach(x=>{ if(x.tipo==='desconto') d+=+x.valor||0; else a+=+x.valor||0; }); return {adiantado:a,descontado:d,saldo:Math.round((a-d)*100)/100}; }
@@ -449,9 +449,9 @@ async function xtraCarregar(uid){
 }
 async function xtraPendCarregar(forcar){
   if(SESSION.role!=='admin') return; const agora=Date.now(); if(!forcar&&agora-SB.extrasPendT<15000) return; SB.extrasPendT=agora;
-  try{ const r=await sbReq('/rest/v1/colab_extras?status=in.(pendente,aprovado)&select=id,colaborador_id,status,valor_aprovado,valor_pago'); if(!r.ok) return; const l=await r.json(); const m={}, ap={};
+  try{ const r=await sbReq('/rest/v1/colab_extras?status=in.(pendente,aprovado)&select=id,colaborador_id,status,valor_aprovado,valor_pago,obra_nome,descricao,data_pagto,data_tarefa'); if(!r.ok) return; const l=await r.json(); const m={}, ap={}; const lst=l.filter(x=>x.status==='aprovado');
     l.forEach(x=>{ if(x.status==='pendente') m[x.colaborador_id]=(m[x.colaborador_id]||0)+1; else { const a=ap[x.colaborador_id]=ap[x.colaborador_id]||{apr:0,pago:0}; const v=+x.valor_aprovado||0; a.apr+=v; a.pago+=Math.min(+x.valor_pago||0,v); } });
-    const antes=JSON.stringify([SB.extrasPend,SB.extrasApr]); SB.extrasPend=m; SB.extrasApr=ap; if(JSON.stringify([m,ap])!==antes) syncRender(); }catch(e){}
+    const antes=JSON.stringify([SB.extrasPend,SB.extrasApr,SB.extrasLista]); SB.extrasPend=m; SB.extrasApr=ap; SB.extrasLista=lst; if(JSON.stringify([m,ap,lst])!==antes) syncRender(); }catch(e){}
 }
 document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closest('.xtraAbrir'); if(!b||!b.dataset.u) return; SEL_COLAB=b.dataset.u; OPEN_COLAB=null; TAB='colaboradores'; render(); window.scrollTo(0,0); });
 // Tarefas extras aprovadas entram como valor a receber (contratado/aprovado) e o que foi pago entra no recebido
@@ -3144,6 +3144,8 @@ function contasView(){
     itens.push({kind:'equipe',o:o.id,mi,ei,id:o.id+'|'+mi+'|'+ei,venc,semData:!venc,desc:'Equipe — '+colabNome(m.colaboradorId)+' — '+(m.papel||'Equipe')+' / '+e.nome,cat:'Equipe',local:o.nomeObra,valor:val,pago,
       sit:paga?'paga':(venc&&venc<hoje?'vencida':(pago>0.005?'parcial':'aberta')),baixas:e.baixas||[],ref:['equipe',o.id,mi,ei]});
   })));
+  (SB.extrasLista||[]).forEach(x=>{ const val=+x.valor_aprovado||0, pago=Math.min(+x.valor_pago||0,val); if(val<=0.004&&pago<=0.004) return; const paga=val>0&&pago>=val-0.005; const venc=paga?(x.data_pagto||''):'';
+    itens.push({kind:'extra',id:x.id,x:x.id,venc,semData:!venc,desc:'Tarefa extra — '+colabNome(x.colaborador_id)+' — '+x.descricao,cat:'Tarefa extra',local:x.obra_nome||'—',valor:val,pago,sit:paga?'paga':(pago>0.005?'parcial':'aberta'),baixas:paga?[{data:x.data_pagto||'',valor:pago}]:[]}); });
   const saldoDe=i=>Math.max(0,i.valor-i.pago);
   const noMes=i=>{
     if(!mes) return true;
@@ -3163,10 +3165,10 @@ function contasView(){
     const sit=i.sit, saldo=saldoDe(i), atras=atrasadas.includes(i);
     const badge= sit==='paga'?'<span class="badge badge-faturada">Paga</span>' : sit==='vencida'?'<span class="badge" style="background:var(--bad);color:#fff;">Vencida</span>' : sit==='parcial'?'<span class="badge badge-concluida">Parcial</span>' : '<span class="badge badge-andamento">A vencer</span>';
     const ultData=i.baixas.map(b=>b.data).filter(Boolean).sort().pop();
-    const attrs=i.kind==='conta'?`data-id="${esc(i.id)}"`:i.kind==='despobra'?`data-o="${esc(i.o)}" data-d="${esc(i.d)}"`:i.kind==='fixa'?`data-f="${esc(i.f)}" data-m="${esc(i.ym)}"`:`data-o="${esc(i.o)}" data-mi="${i.mi}" data-ei="${i.ei}"`;
-    const w=(sd)=>baixaWidget(i.ref[0],i.ref[1],i.ref[2],i.ref[3],sd,i.baixas,'Pagar');
+    const attrs=i.kind==='extra'?`data-x="${esc(i.x)}"`:i.kind==='conta'?`data-id="${esc(i.id)}"`:i.kind==='despobra'?`data-o="${esc(i.o)}" data-d="${esc(i.d)}"`:i.kind==='fixa'?`data-f="${esc(i.f)}" data-m="${esc(i.ym)}"`:`data-o="${esc(i.o)}" data-mi="${i.mi}" data-ei="${i.ei}"`;
+    const w=(sd)=>i.kind==='extra'?'<span class="small">marque a caixa ao lado quando pagar</span>':baixaWidget(i.ref[0],i.ref[1],i.ref[2],i.ref[3],sd,i.baixas,'Pagar');
     return `<tr ${sit==='paga'?'style="opacity:.7;"':''}>
-      <td style="text-align:center;"><input type="checkbox" class="${i.kind==='conta'?'contaPago':i.kind==='despobra'?'dobPago':i.kind==='fixa'?'fixaPago':'eqPago'}" ${attrs} ${sit==='paga'?'checked':''} title="${sit==='paga'?'Desmarcar desfaz os pagamentos e os lançamentos no caixa':'Marcar como pago hoje (valor integral)'}" style="width:18px;height:18px;"></td>
+      <td style="text-align:center;"><input type="checkbox" class="${i.kind==='extra'?'extraPago':i.kind==='conta'?'contaPago':i.kind==='despobra'?'dobPago':i.kind==='fixa'?'fixaPago':'eqPago'}" ${attrs} ${sit==='paga'?'checked':''} title="${sit==='paga'?'Desmarcar desfaz os pagamentos e os lançamentos no caixa':'Marcar como pago hoje (valor integral)'}" style="width:18px;height:18px;"></td>
       <td>${i.venc?isoToBr(i.venc):'<span class="small">sem data</span>'}${atras?' <span class="small">(atrasada)</span>':''}</td><td>${esc(i.desc)}</td><td class="small">${esc(i.cat)}</td><td class="small">${esc(i.local)}</td>
       <td class="num">${fmt(i.valor)}</td><td class="num">${i.pago>0?fmt(i.pago)+(sit==='paga'&&ultData?'<div class="small">em '+isoToBr(ultData)+'</div>':''):'—'}</td><td style="text-align:center;">${badge}</td>
       <td style="min-width:200px;">${sit==='paga'?w(0):`<details ${i.pago>0?'open':''}><summary class="small" style="cursor:pointer;">pagar parcial / outra data</summary>${w(saldo)}</details>`}</td>
@@ -3408,12 +3410,14 @@ function colaboradoresView(){
     const gObras=[]; const gMap={};
     linhas.forEach((l,i)=>{ let g=gMap[l.obraId]; if(!g){ g=gMap[l.obraId]={obraId:l.obraId,obra:l.obra,val:0,aprov:0,pago:0,saldo:0,rows:[]}; gObras.push(g); }
       g.val+=l.val; if(l.aprovado) g.aprov+=l.val; g.pago+=l.pago; g.saldo+=l.saldo; g.rows.push(linhasHtml[i]); });
+    const extrasLinhas=(SB.extrasLista||[]).filter(x=>x.colaborador_id===u.id).map(x=>{ const v=+x.valor_aprovado||0, pg=Math.min(+x.valor_pago||0,v), sd=Math.max(0,v-pg);
+      return `<tr><td><b>Tarefa extra</b><div class="small">${esc(x.descricao)}${x.obra_nome?' — '+esc(x.obra_nome):''}</div></td><td class="num">${fmt(v)}</td><td class="num">${fmt(v)}</td><td class="num pos">${fmt(pg)}</td><td class="num ${sd>0.005?'neg':''}"><b>${fmt(sd)}</b></td><td class="small">em Contas a pagar</td></tr>`; }).join('');
     const resumoObras=gObras.map(g=>{
       const ob=DATA.obras.find(o=>o.id===g.obraId); const md=ob&&(ob.equipe||[]).find(m=>m.colaboradorId===u.id&&m.modelo==='media'&&!m.inativo);
       const ab=!!COLAB_OBRA_ABERTA[u.id+'|'+g.obraId];
       return `<tr><td><b>${esc(g.obra)}</b>${md?`<div class="small">média mensal ${esc(md.media.meses)}x desde ${esc(md.media.inicio)}</div>`:''}</td><td class="num">${fmt(g.val)}</td><td class="num">${fmt(g.aprov)}</td><td class="num pos">${fmt(g.pago)}</td><td class="num ${g.saldo>0.005?'neg':''}"><b>${fmt(g.saldo)}</b></td><td><button class="btn secondary cobraEt" data-u="${esc(u.id)}" data-o="${esc(g.obraId)}">${ab?'Ocultar etapas':'Ver etapas'}</button></td></tr>`
         +(ab?`<tr><td colspan="6" style="padding:0 0 10px 0;"><div style="overflow-x:auto;"><table><tr><th>Obra</th><th>Papel / etapa</th><th class="num">%</th><th class="num">Valor</th><th style="text-align:center;">Situação</th><th>Aprovação</th><th>Pagamento</th></tr>${g.rows.join('')}</table></div></td></tr>`:'');
-    }).join('')||'<tr><td colspan="6" class="small">Nenhuma atribuição ainda.</td></tr>';
+    }).join('')+extrasLinhas||'<tr><td colspan="6" class="small">Nenhuma atribuição ainda.</td></tr>';
     // agrupa os itens concluídos por mês/ano para fechamento de folha
     const porMes={};
     linhas.forEach(l=>{
@@ -4282,6 +4286,11 @@ function attachMain(){
       }
       save(DATA); render();
     });
+    document.querySelectorAll('.extraPago').forEach(cb=>cb.onchange=async e=>{
+      const x=(SB.extrasLista||[]).find(y=>y.id===cb.dataset.x); if(!x) return; const marcar=e.target.checked; cb.disabled=true;
+      try{ await xtraRest('PATCH','colab_extras?id=eq.'+encodeURIComponent(x.id),marcar?{valor_pago:+x.valor_aprovado||0,data_pagto:hojeISO(),atualizado_em:new Date().toISOString()}:{valor_pago:0,data_pagto:null,atualizado_em:new Date().toISOString()});
+        logAcao((marcar?'Tarefa extra paga: ':'Pagamento de tarefa extra desfeito: ')+colabNome(x.colaborador_id)+' — '+x.descricao); delete SB.xtra[x.colaborador_id]; await xtraPendCarregar(true); render(); }
+      catch(err){ alert('Não foi possível salvar: '+err.message); cb.disabled=false; cb.checked=!marcar; } });
     document.querySelectorAll('.contaPago').forEach(cb=>cb.onchange=e=>{
       const c=(DATA.contas||[]).find(x=>x.id===cb.dataset.id); if(!c) return;
       if(e.target.checked){

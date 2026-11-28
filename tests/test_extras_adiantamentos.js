@@ -36,6 +36,14 @@ const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwrig
   T('banner de pendências no dashboard', (await p.innerText('body')).includes('aguardando sua análise'));
   await p.click('.xtraAbrir'); await p.waitForTimeout(100);
   T('clique no aviso abre o colaborador', await p.evaluate(()=>TAB==='colaboradores'&&SEL_COLAB==='u1'));
+  await p.evaluate(()=>{ SB.extrasLista=[{id:'e5',colaborador_id:'u1',status:'aprovado',valor_aprovado:900,valor_pago:0,obra_nome:'Obra Z',descricao:'Saldo extra',data_pagto:null,data_tarefa:'2026-11-28'}]; TAB='colaboradores'; SEL_COLAB='u1'; render(); });
+  T('ficha do colaborador (admin) lista a tarefa extra aprovada', (await p.innerText('body')).includes('Saldo extra'));
+  await p.evaluate(()=>{ TAB='contas'; FILTER_CONTAS_MES=''; render(); });
+  T('Contas a pagar lista a tarefa extra', (await p.innerText('body')).includes('Tarefa extra — ANA — Saldo extra'));
+  await p.evaluate(()=>{ window.__calls=[]; }); await p.click('.extraPago'); await p.waitForTimeout(250);
+  const px=await p.evaluate(()=>window.__calls.find(c=>c[0].includes('colab_extras?id=eq.e5')));
+  T('marcar pago grava valor_pago = aprovado', px&&JSON.parse(px[1]).valor_pago===900&&!!JSON.parse(px[1]).data_pagto, px);
+  await p.evaluate(()=>{ SB.xtra['u1']={extras:[{id:'e9',colaborador_id:'u1',obra_nome:'Obra Y',descricao:'Tarefa pendente',valor_solicitado:250,data_tarefa:'2026-11-28',status:'pendente',valor_aprovado:null,valor_pago:0,data_pagto:null,resposta:''}],adi:[]}; TAB='colaboradores'; SEL_COLAB='u1'; render(); });
   await p.fill('.xtraVal','200'); await p.click('.xtraAprovar'); await p.waitForTimeout(200);
   const pc=await p.evaluate(()=>window.__calls.find(c=>c[0].includes('colab_extras?id=eq.e9')));
   T('aprovar envia PATCH com valor aprovado', pc&&JSON.parse(pc[1]).status==='aprovado'&&JSON.parse(pc[1]).valor_aprovado===200, pc);
