@@ -29,7 +29,7 @@ const results=[]; const T=(nome,ok,det)=>{ results.push([ok,nome,det]); console.
   };
   const colabDados=uid=>{ const e=userById(uid); if(!e||e[1].role!=='colab') return [400,{message:'Sem acesso'}];
     const f=S.fichas[e[1].colab]; if(!f) return [200,{colaborador:{id:e[1].colab},gerado_em:'',linhas:[]}];
-    const L=['obraId','obra','tipo','equipeIdx','etapaIdx','despId','papel','p','val','pago','saldo','sit','concluido','aprovado','pagarEm','data','mesAno'];
+    const L=['obraId','obra','disciplinas','tipo','equipeIdx','etapaIdx','despId','papel','p','val','pago','saldo','sit','concluido','aprovado','pagarEm','data','mesAno'];
     return [200,{colaborador:{id:f.colaborador.id,nome:f.colaborador.nome,cargo:f.colaborador.cargo},gerado_em:f.gerado_em,linhas:(f.linhas||[]).map(l=>{ const r={}; L.forEach(k=>r[k]=l[k]); r.baixas=(l.baixas||[]).map(x=>({id:x.id,data:x.data,valor:x.valor})); return r; })}]; };
   const marcar=(uid,j)=>{ const e=userById(uid); const f=S.fichas[e[1].colab]; const l=f.linhas.find(x=>x.obraId===j.p_obra&&x.equipeIdx==j.p_mi&&x.etapaIdx==j.p_ei); if(!l) return [400,{message:'Entrega de outra pessoa'}];
     const d=S.docs['obras/'+j.p_obra]; d.data.equipe[j.p_mi].etapas[j.p_ei].concluido=j.p_concluido; d.versao++; l.concluido=j.p_concluido; l.sit=j.p_concluido?'aguardando':'pendente'; return [204,null]; };
@@ -82,7 +82,7 @@ const results=[]; const T=(nome,ok,det)=>{ results.push([ok,nome,det]); console.
   await A.waitForTimeout(1500);
   const fAna=S.fichas['u1'], fBia=S.fichas['u2'];
   T('fichas geradas para cada colaborador', !!fAna && !!fBia, {ana:fAna&&fAna.linhas.map(l=>l.val), bia:fBia&&fBia.linhas.map(l=>l.val)});
-  T('ficha sem campos extras (lista fechada)', fAna.linhas.every(l=>Object.keys(l).every(k=>['obraId','obra','tipo','equipeIdx','etapaIdx','despId','papel','p','val','pago','saldo','sit','concluido','aprovado','pagarEm','data','mesAno','baixas'].includes(k))));
+  T('ficha sem campos extras (lista fechada)', fAna.linhas.every(l=>Object.keys(l).every(k=>['obraId','obra','disciplinas','tipo','equipeIdx','etapaIdx','despId','papel','p','val','pago','saldo','sit','concluido','aprovado','pagarEm','data','mesAno','baixas'].includes(k))));
   T('ficha da Ana não contém valor do contrato nem dados do cliente/Bia', !JSON.stringify(fAna).includes(String(SEGREDO)) && !JSON.stringify(fAna).includes('Sigiloso') && !JSON.stringify(fAna).includes('Rival'));
   T('docs com versão no servidor', Object.values(S.docs).every(d=>d.versao>=1), Object.fromEntries(Object.entries(S.docs).map(([k,d])=>[k,d.versao])));
   // ---- colaboradora Ana ----

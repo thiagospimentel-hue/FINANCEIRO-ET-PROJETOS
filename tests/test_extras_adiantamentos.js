@@ -29,6 +29,11 @@ const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwrig
   await p.click('#xtraObra'); await p.evaluate(()=>{ render(); });
   T('rascunho da descrição sobrevive a re-render', await p.inputValue('#xtraDesc')==='texto longo que estava sendo digitado');
   await p.evaluate(()=>{ SB.ficha.extras=[]; });
+  const dsc=await p.evaluate(()=>{ DATA.tiposServico=[{id:'t1',nome:'Elétrica'},{id:'t2',nome:'Sistemas'},{id:'t3',nome:'SPDA'}]; const o={servicos:[{id:'a',tipoId:'t1'},{id:'b',tipoId:'t2'},{id:'c',tipoId:'t3'}],equipe:[{colaboradorId:'u1',baseIds:['a']},{colaboradorId:'u1',baseIds:['b']},{colaboradorId:'u2',baseIds:[]},{colaboradorId:'u3',baseIds:['c'],inativo:true}]};
+    return [disciplinasColabObra(o,'u1'),disciplinasColabObra(o,'u2'),disciplinasColabObra(o,'u3'),disciplinasColabObra(o,'u9')]; });
+  T('disciplinas por colaborador na obra', JSON.stringify(dsc)==='["Elétrica, Sistemas","Todas as disciplinas da obra","",""]', dsc);
+  await p.evaluate(()=>{ SB.ficha.linhas[0].disciplinas='Elétrica, Sistemas, Subestação'; render(); });
+  T('colaborador vê a disciplina na obra', (await p.innerText('body')).includes('Sua disciplina nesta obra: Elétrica, Sistemas, Subestação'));
   // ----- visão do admin
   await p.evaluate(()=>{ SESSION={role:'admin'}; DATA.colaboradores=[{id:'u1',nome:'ANA',cargo:'Det'}]; DATA.obras=[]; TAB='colaboradores'; SEL_COLAB='u1';
     SB.xtra['u1']={extras:[{id:'e9',colaborador_id:'u1',obra_nome:'Obra Y',descricao:'Tarefa pendente',valor_solicitado:250,data_tarefa:'2026-11-28',status:'pendente',valor_aprovado:null,valor_pago:0,data_pagto:null,resposta:''}],adi:[{id:'a1',tipo:'adiantamento',data:'2026-11-20',valor:1000,obs:'vale'}]};

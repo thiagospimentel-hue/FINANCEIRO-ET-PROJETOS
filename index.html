@@ -3365,6 +3365,14 @@ function mesAnoLabel(data){
   const MESES=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
   return MESES[parseInt(m,10)-1]+'/'+y;
 }
+// Disciplinas em que o colaborador foi contratado em cada obra (para ele saber onde vai atuar)
+function disciplinasColabObra(obra,uid){
+  const ms=(obra.equipe||[]).filter(m=>m.colaboradorId===uid&&!m.inativo); if(!ms.length) return '';
+  const nomes=[]; let geral=false;
+  ms.forEach(m=>{ const ids=m.baseIds||[]; if(!ids.length){ geral=true; return; } ids.forEach(id=>{ const sv=(obra.servicos||[]).find(x=>x.id===id); const n=sv?tipoNome(sv.tipoId):''; if(n&&!nomes.includes(n)) nomes.push(n); }); });
+  if(geral||!nomes.length) return 'Todas as disciplinas da obra';
+  return nomes.join(', ');
+}
 function fichaDe(uid){
   // Ficha do colaborador: lista fechada de campos (o banco só devolve estes campos ao colaborador).
   const c=(DATA.colaboradores||[]).find(x=>x.id===uid)||{};
@@ -3376,7 +3384,7 @@ function fichaDe(uid){
     if(!e||!e.pagarEm||!(((e.mensal&&(m.modelo==='media'||m.modelo==='unico'))||e.unico))||e.retencao) return null; const r=confR[e.pagarEm.slice(0,7)]; return r?{r,v:valorEquipeEtapa(o,m,e)}:null; });
   const linhasAj=pg.linhas.map((l,i)=>{ const d=dadosAj[i]; if(!d) return l; const pago=r2(d.r.pago*d.v/d.r.dev); const sit=pago>=l.val-0.005&&l.val>0?'pago':(pago>0.005?'parcial':'aprovado');
     return {...l,pago,saldo:l.aprovado?Math.max(0,r2(l.val-pago)):0,sit:l.aprovado?sit:l.sit,baixas:pago>0.004?[{id:'conf'+d.r.ym,data:((c.pagoRegistro||{})[d.r.ym]||{}).data||'',valor:pago}]:[]}; });
-  return {colaborador:{id:uid,nome:c.nome||'',cargo:c.cargo||''},linhas:linhasAj.map(l=>({obraId:l.obraId,obra:l.obra,tipo:l.tipo,equipeIdx:l.equipeIdx,etapaIdx:l.etapaIdx,despId:l.despId||null,papel:l.papel,p:l.p,val:l.val,pago:l.pago,saldo:l.saldo,sit:l.sit,concluido:l.concluido,aprovado:l.aprovado,pagarEm:l.pagarEm,data:l.data,mesAno:l.mesAno,baixas:(l.baixas||[]).map(b=>({id:b.id,data:b.data,valor:b.valor}))})),conferencia:confMensalColab(uid).map(r=>({ym:r.ym,dev:r2(r.dev),pago:r2(r.pago),dif:r2(r.dif),acum:r2(r.acum),pagoEm:(((c.pagoRegistro||{})[r.ym])||{}).data||''}))};
+  return {colaborador:{id:uid,nome:c.nome||'',cargo:c.cargo||''},linhas:linhasAj.map(l=>({obraId:l.obraId,obra:l.obra,disciplinas:(()=>{ const ob=DATA.obras.find(x=>x.id===l.obraId); return ob?disciplinasColabObra(ob,uid):''; })(),tipo:l.tipo,equipeIdx:l.equipeIdx,etapaIdx:l.etapaIdx,despId:l.despId||null,papel:l.papel,p:l.p,val:l.val,pago:l.pago,saldo:l.saldo,sit:l.sit,concluido:l.concluido,aprovado:l.aprovado,pagarEm:l.pagarEm,data:l.data,mesAno:l.mesAno,baixas:(l.baixas||[]).map(b=>({id:b.id,data:b.data,valor:b.valor}))})),conferencia:confMensalColab(uid).map(r=>({ym:r.ym,dev:r2(r.dev),pago:r2(r.pago),dif:r2(r.dif),acum:r2(r.acum),pagoEm:(((c.pagoRegistro||{})[r.ym])||{}).data||''}))};
 }
 function pagamentosDoColaborador(uid,todasAsObras){
   if(SB.on && SESSION.role==='colab'){
@@ -3636,7 +3644,8 @@ function colabPagamentosView(){
         <div><span class="pill ${grupoSit(l.sit)}">${PILL[l.sit]||l.sit}</span></div>
         <div>${acao}</div></div>`;
     }).join('');
-    return `<div class="obracard"><div class="obrahead"><b>🏗️ ${esc(nome)}</b><span class="res">Contratado ${fmt(tot)} · Recebido <b class="pos">${fmt(pg)}</b></span></div>${rows}</div>`;
+    const disc=(ls.find(l=>l.disciplinas)||{}).disciplinas||'';
+    return `<div class="obracard"><div class="obrahead"><b>🏗️ ${esc(nome)}</b><span class="res">Contratado ${fmt(tot)} · Recebido <b class="pos">${fmt(pg)}</b></span></div>${disc?`<div class="small" style="padding:8px 16px;border-bottom:1px solid var(--border);">🛠️ Sua disciplina nesta obra: <b>${esc(disc)}</b></div>`:''}${rows}</div>`;
   }).join('') || `<div class="obracard"><div class="vazio">${linhas.length?'Nenhuma etapa com este filtro.':'Você ainda não tem etapas atribuídas.'}</div></div>`;
   // conferência mensal (média): devido x pago, igual à do administrador, somente leitura
   const conf0=(SB.on&&SESSION.role==='colab')?((SB.ficha&&SB.ficha.conferencia)||[]):confMensalColab(SESSION.userId).map(r=>({ym:r.ym,dev:r.dev,pago:r.pago,dif:r.dif,acum:r.acum,pagoEm:((((u.pagoRegistro)||{})[r.ym])||{}).data||''}));
