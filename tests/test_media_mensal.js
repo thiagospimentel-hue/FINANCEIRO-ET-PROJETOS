@@ -1,4 +1,5 @@
 const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwright');
+const setMes=(p,s,v)=>p.evaluate(([s,v])=>{ const h=document.querySelector(s); const box=h.closest('.mesAno'); const [y,m]=v.split('-'); const ma=box.querySelector('.maAno'); if(![...ma.options].some(o=>o.value===y)) ma.add(new Option(y,y)); ma.value=y; const mm=box.querySelector('.maMes'); mm.value=m; mm.dispatchEvent(new Event('change',{bubbles:true})); },[s,v]);
 (async()=>{
   const b=await chromium.launch({executablePath:'/opt/pw-browsers/chromium'});
   const p=await (await b.newContext({viewport:{width:1400,height:1000}})).newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message)); p.on('dialog',d=>d.accept());
@@ -10,7 +11,7 @@ const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwrig
     DATA.obras=[mk('o1','A'),mk('o2','B')]; TAB='obras'; OPEN_OBRA='o1'; render(); });
   await p.click('.gdet[data-c="u1"]');
   T('painel de forma de pagamento visível', await p.locator('.gm-modo').count()===1);
-  await p.selectOption('.gm-modo','media'); await p.fill('.gm-ini','2026-05'); await p.fill('.gm-meses','6'); await p.fill('.gm-ret','10'); await p.fill('.gm-dia','5');
+  await p.selectOption('.gm-modo','media'); await setMes(p,'.gm-ini','2026-05'); await p.fill('.gm-meses','6'); await p.fill('.gm-ret','10'); await p.fill('.gm-dia','5');
   await p.click('.gmaplicar[data-esc="todas"]'); await p.waitForTimeout(200);
   const r=await p.evaluate(()=>DATA.obras.map(o=>{const m=o.equipe[0];return {n:m.etapas.length,soma:Math.round(m.etapas.reduce((a,e)=>a+e.pct,0)*1e4)/1e4,md:m.modelo,primeira:m.etapas[0].nome,pag:m.etapas[0].pagarEm,ult:m.etapas[6].nome};}));
   T('2 obras com 6 parcelas + retenção, soma 100%', r.every(x=>x.n===7&&x.soma===100&&x.md==='media'), r);

@@ -1,4 +1,5 @@
 const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwright');
+const setMes=(p,s,v)=>p.evaluate(([s,v])=>{ const h=document.querySelector(s); const box=h.closest('.mesAno'); const [y,m]=v.split('-'); const ma=box.querySelector('.maAno'); if(![...ma.options].some(o=>o.value===y)) ma.add(new Option(y,y)); ma.value=y; const mm=box.querySelector('.maMes'); mm.value=m; mm.dispatchEvent(new Event('change',{bubbles:true})); },[s,v]);
 (async()=>{
   const b=await chromium.launch({executablePath:'/opt/pw-browsers/chromium'});
   const p=await (await b.newContext({viewport:{width:1500,height:1400}})).newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message)); p.on('dialog',d=>d.accept());
@@ -14,7 +15,7 @@ const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwrig
   await p.click('.mcModo[value="unico"]'); await p.waitForTimeout(250);
   await p.check('.mcOb[data-o="o2"]'); await p.waitForTimeout(250);
   T('obra do grupo travada não selecionável', await p.locator('.mcOb[data-o="o1"]').isDisabled());
-  await p.fill('.mcCfg[data-f="unicoMes"]','2026-11'); await p.waitForTimeout(250);
+  await setMes(p,'.mcCfg[data-f="unicoMes"]','2026-11'); await p.waitForTimeout(250);
   await p.click('.mcAplicar[data-m="unico"]'); await p.waitForTimeout(300);
   const c=await p.evaluate(()=>confMensalColab('u1').map(r=>r.ym+':'+r.dev+':'+(r.avu||0)));
   T('nov = parcela 5.000 + único 2.500; dez 5.000', JSON.stringify(c)==='["2026-11:7500:2500","2026-12:5000:0"]', c);

@@ -1647,7 +1647,7 @@ function pagEquipeObraHtml(obra){
       <label class="small pgo-fn">nº de etapas <input type="number" min="1" max="12" class="pct-input pgo-ne" value="3" style="width:60px;"></label>
       <span class="pgo-fm" style="display:${med?'inline-flex':'none'};flex-wrap:wrap;gap:8px;align-items:center;">
         <label class="small">nº de parcelas <input type="number" min="1" max="36" class="pct-input pgo-n" value="${c.meses}" style="width:60px;"></label>
-        <label class="small">1ª parcela em <input type="month" class="pgo-ini" value="${esc(c.inicio)}"></label>
+        <label class="small">1ª parcela em ${mesAnoCtl('pgo-ini','',c.inicio)}</label>
         <label class="small">dia <input type="number" min="1" max="28" class="pct-input pgo-dia" value="${c.dia}" style="width:56px;"></label>
         <label class="small">retenção final % <input type="number" min="0" max="50" step="1" class="pct-input pgo-ret" value="${+c.ret||0}" style="width:60px;"></label>
       </span>
@@ -1697,6 +1697,21 @@ function equipeGridHtml(obra,arr){
 
 // ===== Pagamento por média mensal (período + retenção final) =====
 const MES_ABREV=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+// Campo de mês/ano com dois seletores (o <input type="month"> redesenha a tela a cada dígito e impede trocar o ano).
+// O valor 'AAAA-MM' fica num <input type="hidden"> com a classe/atributos originais, então os handlers existentes continuam valendo.
+const MES_NOMES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+function mesAnoCtl(cls,attrs,val){
+  const m=/^(\d{4})-(\d{2})$/.exec(val||''); const hoje=new Date().getFullYear(); const y=m?+m[1]:0, mo=m?m[2]:'';
+  const ini=Math.min(hoje-2,y||hoje)-0, fim=Math.max(hoje+8,y||0);
+  let ao=''; for(let a=ini;a<=fim;a++) ao+=`<option value="${a}" ${a===y?'selected':''}>${a}</option>`;
+  const mo_=MES_NOMES.map((n,i)=>{ const v=String(i+1).padStart(2,'0'); return `<option value="${v}" ${v===mo?'selected':''}>${n}</option>`; }).join('');
+  return `<span class="mesAno" style="display:inline-flex;gap:4px;"><select class="maMes" title="Mês"><option value="">—</option>${mo_}</select><select class="maAno" title="Ano"><option value="">—</option>${ao}</select><input type="hidden" class="${cls}" ${attrs} value="${esc(val||'')}"></span>`;
+}
+document.addEventListener('change',e=>{ const t=e.target; if(!t||!t.classList||!(t.classList.contains('maMes')||t.classList.contains('maAno'))) return;
+  const box=t.closest('.mesAno'); const h=box.querySelector('input[type=hidden]'); let mo=box.querySelector('.maMes').value, an=box.querySelector('.maAno').value;
+  if(!mo&&!an){ h.value=''; }
+  else { if(!an) an=String(new Date().getFullYear()); if(!mo) mo='01'; box.querySelector('.maMes').value=mo; box.querySelector('.maAno').value=an; h.value=an+'-'+mo; }
+  h.dispatchEvent(new Event('change',{bubbles:true})); });
 function mediaPadrao(){ const i=hojeISO().slice(0,7); return {inicio:i,fim:mesDeslocar(i,5),meses:6,ret:0,dia:5,grupo:''}; }
 function mesesPeriodo(a,b){ if(!a||!b) return 1; const [ya,ma]=a.split('-').map(Number), [yb,mb]=b.split('-').map(Number); return Math.max(1,Math.min(36,(yb-ya)*12+(mb-ma)+1)); }
 function mediaEtapas(cfg){
@@ -1797,7 +1812,7 @@ function mediaPainelHtml(obra,c,idxs){
     <b>Forma de pagamento de ${esc(colabNome(c))}</b>
     <div class="row-flex" style="flex-wrap:wrap;gap:8px;margin-top:6px;align-items:center;">
       <select class="gm-modo"><option value="entrega" ${modo==='entrega'?'selected':''}>Por entrega (30/30/30/10)</option><option value="media" ${modo==='media'?'selected':''}>Média mensal</option></select>
-      <label class="small">início <input type="month" class="gm-ini" value="${esc(cfg.inicio)}"></label>
+      <label class="small">início ${mesAnoCtl('gm-ini','',cfg.inicio)}</label>
       <label class="small">meses <input type="number" min="1" max="36" class="pct-input gm-meses" value="${cfg.meses}"></label>
       <label class="small">retenção % <input type="number" min="0" max="50" step="1" class="pct-input gm-ret" value="${cfg.ret}"></label>
       <label class="small">dia do pagamento <input type="number" min="1" max="28" class="pct-input gm-dia" value="${cfg.dia}"></label>
@@ -1920,12 +1935,12 @@ function mediaColabHtml(u){
     ${confMensalHtml(u)}
     <table><tr><th>Obra</th><th class="num">Valor dele(a)</th><th>Forma atual</th></tr>${linhas}</table>
     ${st.modo==='unico'?`<div class="row-flex" style="flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center;">
-      <label class="small">mês do pagamento <input type="month" class="mcCfg" data-u="${cc}" data-f="unicoMes" value="${esc(c.unicoMes||hojeISO().slice(0,7))}"></label>
+      <label class="small">mês do pagamento ${mesAnoCtl('mcCfg','data-u="'+cc+'" data-f="unicoMes"',c.unicoMes||hojeISO().slice(0,7))}</label>
       <label class="small">dia <input type="number" min="1" max="28" class="pct-input mcCfg" data-u="${cc}" data-f="dia" value="${esc(c.dia)}"></label>
       <span class="small">Valor a pagar: <b>${fmt(tot)}</b></span></div>`:st.modo==='entrega'?'':`<div class="row-flex" style="flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center;">
       <label class="small">nome do grupo <input type="text" class="mcCfg" data-u="${cc}" data-f="grupo" value="${esc(c.grupo||'')}" placeholder="ex.: Grupo 2º semestre" style="width:170px;"></label>
-      <label class="small">início <input type="month" class="mcCfg" data-u="${cc}" data-f="inicio" value="${esc(c.inicio)}"></label>
-      <label class="small">finalização <input type="month" class="mcCfg" data-u="${cc}" data-f="fim" value="${esc(c.fim)}"></label>
+      <label class="small">início ${mesAnoCtl('mcCfg','data-u="'+cc+'" data-f="inicio"',c.inicio)}</label>
+      <label class="small">finalização ${mesAnoCtl('mcCfg','data-u="'+cc+'" data-f="fim"',c.fim)}</label>
       <span class="small"><b>${n}</b> mês(es)</span>
       <label class="small">retenção % <input type="number" min="0" max="50" class="pct-input mcCfg" data-u="${cc}" data-f="ret" value="${esc(c.ret)}"></label>
       <label class="small">dia do pagamento <input type="number" min="1" max="28" class="pct-input mcCfg" data-u="${cc}" data-f="dia" value="${esc(c.dia)}"></label>

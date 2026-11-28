@@ -1,4 +1,5 @@
 const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwright');
+const setMes=(p,s,v)=>p.evaluate(([s,v])=>{ const h=document.querySelector(s); const box=h.closest('.mesAno'); const [y,m]=v.split('-'); const ma=box.querySelector('.maAno'); if(![...ma.options].some(o=>o.value===y)) ma.add(new Option(y,y)); ma.value=y; const mm=box.querySelector('.maMes'); mm.value=m; mm.dispatchEvent(new Event('change',{bubbles:true})); },[s,v]);
 (async()=>{
   const b=await chromium.launch({executablePath:'/opt/pw-browsers/chromium'});
   const p=await (await b.newContext({viewport:{width:1400,height:1200}})).newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message)); p.on('dialog',d=>d.accept());
@@ -10,8 +11,8 @@ const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwrig
     DATA.obras=[mk('o1','A'),mk('o2','B'),mk('o3','C')]; TAB='colaboradores'; SEL_COLAB='u1'; render(); });
   T('painel de média no card do colaborador', await p.locator('.mcOb').count()===3);
   await p.check('.mcOb[data-o="o1"]'); await p.waitForTimeout(100); await p.check('.mcOb[data-o="o3"]'); await p.waitForTimeout(100);
-  await p.fill('.mcCfg[data-f="inicio"]','2026-11'); await p.press('.mcCfg[data-f="inicio"]','Tab'); await p.waitForTimeout(100);
-  await p.fill('.mcCfg[data-f="fim"]','2027-02'); await p.press('.mcCfg[data-f="fim"]','Tab'); await p.waitForTimeout(100);
+  await setMes(p,'.mcCfg[data-f="inicio"]','2026-11'); await p.waitForTimeout(100);
+  await setMes(p,'.mcCfg[data-f="fim"]','2027-02'); await p.waitForTimeout(100);
   await p.fill('.mcCfg[data-f="grupo"]','Grupo teste'); await p.press('.mcCfg[data-f="grupo"]','Tab'); await p.waitForTimeout(100);
   await p.fill('.mcCfg[data-f="ret"]','10'); await p.press('.mcCfg[data-f="ret"]','Tab'); await p.waitForTimeout(100);
   T('resumo mostra total 20.000 e parcela 4.500', /20\.000,00/.test(await p.innerText('.servbox')) && /4\.500,00/.test(await p.innerText('.servbox')), await p.innerText('.servbox'));

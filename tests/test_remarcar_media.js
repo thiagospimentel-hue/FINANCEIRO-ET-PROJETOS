@@ -1,4 +1,5 @@
 const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwright');
+const setMes=(p,s,v)=>p.evaluate(([s,v])=>{ const h=document.querySelector(s); const box=h.closest('.mesAno'); const [y,m]=v.split('-'); const ma=box.querySelector('.maAno'); if(![...ma.options].some(o=>o.value===y)) ma.add(new Option(y,y)); ma.value=y; const mm=box.querySelector('.maMes'); mm.value=m; mm.dispatchEvent(new Event('change',{bubbles:true})); },[s,v]);
 (async()=>{
   const b=await chromium.launch({executablePath:'/opt/pw-browsers/chromium'});
   const p=await (await b.newContext({viewport:{width:1500,height:1400}})).newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message)); p.on('dialog',d=>d.accept());
@@ -14,8 +15,8 @@ const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwrig
   await p.evaluate(()=>{ DATA.obras.forEach(o=>delete o.equipe[0].media.travado); render(); });
   T('destravado: obras liberadas para remarcar mesmo com pagamento', await p.locator('.mcOb[disabled]').count()===0);
   await p.check('.mcOb[data-o="o1"]'); await p.waitForTimeout(100); await p.check('.mcOb[data-o="o2"]'); await p.waitForTimeout(100);
-  await p.fill('.mcCfg[data-f="inicio"]','2026-07'); await p.press('.mcCfg[data-f="inicio"]','Tab'); await p.waitForTimeout(100);
-  await p.fill('.mcCfg[data-f="fim"]','2026-12'); await p.press('.mcCfg[data-f="fim"]','Tab'); await p.waitForTimeout(100);
+  await setMes(p,'.mcCfg[data-f="inicio"]','2026-07'); await p.waitForTimeout(100);
+  await setMes(p,'.mcCfg[data-f="fim"]','2026-12'); await p.waitForTimeout(100);
   await p.fill('.mcCfg[data-f="grupo"]','Novo'); await p.press('.mcCfg[data-f="grupo"]','Tab'); await p.waitForTimeout(100);
   await p.click('.mcAplicar[data-m="media"]'); await p.waitForTimeout(250);
   const r=await p.evaluate(()=>DATA.obras.map(o=>{ const m=o.equipe[0]; const mens=m.etapas.filter(e=>e.mensal); return {n:mens.length,pagas:mens.filter(e=>(e.baixas||[]).length).length,soma:Math.round(mens.reduce((a,e)=>a+valorEquipeEtapa(o,m,e),0)),g:m.media.grupo,fim:m.media.fim,pg:Math.round(m.etapas.reduce((a,e)=>a+baixaTotal(e),0))}; }));
