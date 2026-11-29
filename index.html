@@ -3382,16 +3382,16 @@ function conferenciaCard(){
 function contasCaixaCard(){
   if(sincContasCaixa()) setTimeout(()=>save(DATA),0);
   const linhas=[];
-  (DATA.minhasEmpresas||[]).forEach(e=>(e.contas||[]).forEach(c=>{
-    let ent=0,sai=0; DATA.caixa.filter(movVisivel).forEach(m=>{ if(m.contaId!==c.id) return; if(m.tipo==='entrada') ent+=m.valor; else sai+=m.valor; });
-    linhas.push(`<tr><td>${esc(e.nome)}</td><td>${esc(contaRotulo(c))}</td><td class="num pos">${fmt(ent)}</td><td class="num neg">${fmt(sai)}</td><td class="num"><b>${fmt(ent-sai)}</b></td></tr>`);
-  }));
+  (DATA.minhasEmpresas||[]).forEach(e=>{ const ids=(e.contas||[]).map(c=>c.id); if(!ids.length) return;
+    let ent=0,sai=0; DATA.caixa.filter(movVisivel).forEach(m=>{ if(!ids.includes(m.contaId)) return; if(m.tipo==='entrada') ent+=m.valor; else sai+=m.valor; });
+    linhas.push(`<tr><td>${esc(e.nome)}</td><td class="num pos">${fmt(ent)}</td><td class="num neg">${fmt(sai)}</td><td class="num"><b>${fmt(ent-sai)}</b></td></tr>`);
+  });
   if(!linhas.length) return '';
   const semL=DATA.caixa.filter(movVisivel).filter(m=>!m.contaId||!acharConta(m.contaId));
   const sem=semL.length;
-  if(sem){ let ent=0,sai=0; semL.forEach(m=>{ if(m.tipo==='entrada') ent+=m.valor; else sai+=m.valor; }); linhas.push(`<tr><td colspan="2"><i>Sem conta informada</i> (${sem} lançamento${sem>1?'s':''})</td><td class="num pos">${fmt(ent)}</td><td class="num neg">${fmt(sai)}</td><td class="num"><b>${fmt(ent-sai)}</b></td></tr>`); }
-  return `<div class="card"><h2>Movimento por conta bancária</h2><table><tr><th>Empresa</th><th>Conta</th><th class="num">Entradas</th><th class="num">Saídas</th><th class="num">Saldo movimentado</th></tr>${linhas.join('')}</table>
-    <p class="small">${sem?`Há ${sem} lançamento(s) sem conta: escolha a conta na coluna "Conta" da lista abaixo para que entrem na soma da conta. `:''}Os recebimentos novos já usam a conta escolhida em "Resumo p/ Cobrança".</p></div>`;
+  if(sem){ let ent=0,sai=0; semL.forEach(m=>{ if(m.tipo==='entrada') ent+=m.valor; else sai+=m.valor; }); linhas.push(`<tr><td><i>Sem conta informada</i> (${sem} lançamento${sem>1?'s':''})</td><td class="num pos">${fmt(ent)}</td><td class="num neg">${fmt(sai)}</td><td class="num"><b>${fmt(ent-sai)}</b></td></tr>`); }
+  return `<div class="card"><h2>Movimento por empresa</h2><table><tr><th>Empresa</th><th class="num">Entradas</th><th class="num">Saídas</th><th class="num">Saldo movimentado</th></tr>${linhas.join('')}</table>
+    <p class="small">${sem?`Há ${sem} lançamento(s) sem conta: escolha a conta na coluna "Conta" da lista abaixo para que entrem na soma da empresa. `:''}O detalhe por banco está na aba lateral "Saldos das contas".</p></div>`;
 }
 
 // Faturamento do mês: NFs emitidas no mês escolhido, por empresa (ou total)
