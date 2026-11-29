@@ -3075,7 +3075,8 @@ function equipeAPagarTotal(){
   return {aprovado,pago,saldo:Math.max(0,aprovado-pago),porColab};
 }
 // ---- Despesas fixas da empresa (aluguel, contabilidade, impostos/taxas): recorrentes por mês e por empresa ----
-const FIXA_CATS=['Aluguel','Contabilidade','Imposto / taxa fixa','Outras fixas'];
+const FIXA_CATS=['Aluguel','Contabilidade','Imposto / taxa fixa','Salário / pró-labore','Outras fixas'];
+let FX_MES='';
 function diasNoMes(ym){ const [y,m]=ym.split('-').map(Number); return new Date(y,m,0).getDate(); }
 function fixaVenc(f,ym){ return ym+'-'+String(Math.min(Math.max(f.dia||1,1),diasNoMes(ym))).padStart(2,'0'); }
 function fixaValorMes(f,ym){ const m=(f.meses||{})[ym]; return m&&temValor(m.valor)?m.valor:(f.valor||0); }
@@ -3213,8 +3214,19 @@ function inccView(){
   <div class="card"><h2>Aplicação por obra</h2>${obraCards}</div>`;
 }
 
+function socioSalario(){ return (DATA.colaboradores||[]).filter(c=>/\b(thiago|aline)\b/i.test(c.nome||'')); }
+function salarioSociosCard(){
+  const socios=socioSalario(); if(!socios.length) return '';
+  const emps=DATA.minhasEmpresas||[];
+  const linhas=socios.map(c=>{ const f=(DATA.despesasFixas||[]).find(x=>x.salarioDe===c.id);
+    if(f) return `<tr><td><b>${esc(c.nome)}</b></td><td>${esc(empresaNome(f.empresaId)||'—')}</td><td class="num">${fmt(f.valor||0)}</td><td class="small" colspan="2">✔ cadastrado — edite o valor padrão ou o valor de cada mês na lista abaixo.</td></tr>`;
+    return `<tr><td><b>${esc(c.nome)}</b></td><td><select class="fxSalEmp" data-c="${esc(c.id)}"><option value="">— empresa —</option>${emps.map(e=>`<option value="${esc(e.id)}">${esc(e.nome)}</option>`).join('')}</select></td><td class="num">R$ <input type="text" inputmode="decimal" class="fxSalVal val-input" data-c="${esc(c.id)}" placeholder="0,00"></td><td class="num"><input type="number" min="1" max="31" class="fxSalDia pct-input" data-c="${esc(c.id)}" value="5" title="Dia do pagamento"></td><td><button class="btn fxSalCriar" data-c="${esc(c.id)}">Cadastrar salário</button></td></tr>`; }).join('');
+  return `<div class="card"><h2>Salário / pró-labore dos sócios</h2>
+    <p class="small">Defina o valor fixo mensal de cada sócio. Ele entra todo mês em <b>Contas a pagar</b> como despesa fixa ("Salário — nome"); ao marcar como pago, sai do caixa e do saldo da conta. Você pode alterar o valor de um mês específico na lista de despesas fixas.</p>
+    <table><tr><th>Sócio</th><th>Empresa pagadora</th><th class="num">Valor mensal</th><th class="num">Dia</th><th></th></tr>${linhas}</table></div>`;
+}
 function fixasView(){
-  const mes=hojeISO().slice(0,7);
+  const mes=FX_MES||hojeISO().slice(0,7);
   const lista=(DATA.despesasFixas||[]).filter(f=>empresaPassa(f.empresaId||'')).slice().sort((a,b)=>(empresaNome(a.empresaId)||'~').localeCompare(empresaNome(b.empresaId)||'~')||(a.nome||'').localeCompare(b.nome||''));
   const totalMensal=lista.filter(f=>f.ativa!==false).reduce((a,f)=>a+(f.valor||0),0);
   const porEmp={}; lista.filter(f=>f.ativa!==false).forEach(f=>{ const k=f.empresaId||''; porEmp[k]=(porEmp[k]||0)+(f.valor||0); });
@@ -3227,16 +3239,18 @@ function fixasView(){
       <td><select class="fxCat" data-f="${esc(f.id)}">${FIXA_CATS.map(c=>`<option ${c===f.categoria?'selected':''}>${c}</option>`).join('')}</select></td>
       <td><select class="fxEmp" data-f="${esc(f.id)}"><option value="">— empresa —</option>${DATA.minhasEmpresas.map(e=>`<option value="${esc(e.id)}" ${e.id===f.empresaId?'selected':''}>${esc(e.nome)}</option>`).join('')}</select></td>
       <td class="num">R$ <input type="text" inputmode="decimal" class="fxVal val-input" data-f="${esc(f.id)}" value="${(f.valor||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}"></td>
+      <td class="num">${fixaAtivaEm(f,mes)?`R$ <input type="text" inputmode="decimal" class="fxValMes val-input" data-f="${esc(f.id)}" value="${v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}" ${pg>0.004?'disabled title="Mês com pagamento registrado"':'title="Valor só deste mês. Para voltar ao valor padrão, digite o mesmo valor ou deixe vazio."'} style="${temValor(mo.valor)&&Math.abs(mo.valor-(f.valor||0))>0.004?'border-color:var(--warn,#c80);':''}">`:'—'}</td>
       <td class="num"><input type="number" min="1" max="31" class="fxDia pct-input" data-f="${esc(f.id)}" value="${f.dia||1}"></td>
       <td><input type="text" class="fxIni" data-f="${esc(f.id)}" value="${f.inicio?f.inicio.slice(5)+'/'+f.inicio.slice(0,4):''}" placeholder="mm/aaaa" maxlength="7" style="width:80px;"></td>
       <td style="text-align:center;"><input type="checkbox" class="fxAtiva" data-f="${esc(f.id)}" ${f.ativa!==false?'checked':''} title="Desmarque para parar de gerar nos próximos meses"></td>
       <td style="text-align:center;">${st}</td>
       <td><button class="btn danger fxDel" data-f="${esc(f.id)}" ${Object.values(f.meses||{}).some(m=>(m.baixas||[]).length)?'disabled title="Há pagamentos registrados. Desmarque “Ativa” para encerrar."':''}>x</button></td></tr>`;
-  }).join('') || '<tr><td colspan="9" class="small">Nenhuma despesa fixa cadastrada.</td></tr>';
+  }).join('') || '<tr><td colspan="10" class="small">Nenhuma despesa fixa cadastrada.</td></tr>';
   return `<div class="kpis" style="grid-template-columns:repeat(${Math.min(4,1+Object.keys(porEmp).length)},1fr);">
       <div class="kpi"><div class="k">Total fixo por mês</div><div class="v">${fmt(totalMensal)}</div></div>
       ${Object.keys(porEmp).map(k=>`<div class="kpi warn"><div class="k">${k?esc(empresaNome(k)):'Sem empresa'}</div><div class="v">${fmt(porEmp[k])}</div></div>`).join('')}
     </div>
+    ${salarioSociosCard()}
     <div class="card"><h2>Nova despesa fixa</h2>
       <div class="row-flex">
         <input type="text" id="fxNovoNome" placeholder="Descrição (ex: Aluguel da sala, Contador, DAS)" style="min-width:240px;">
@@ -3247,9 +3261,9 @@ function fixasView(){
         <span class="small">a partir de</span><input type="text" id="fxNovoIni" placeholder="mm/aaaa" maxlength="7" style="width:80px;" value="${mes.slice(5)+'/'+mes.slice(0,4)}">
         <button class="btn" id="fxAdd">Adicionar</button></div>
       <p class="small">Cada despesa fixa é gerada automaticamente todo mês e aparece em <b>Contas a pagar</b> para você marcar como paga (total ou parcial). Escolha “Aplicar em todas as empresas” para criar uma linha igual em cada CNPJ e depois ajustar os valores.</p></div>
-    <div class="card"><h2>Despesas fixas cadastradas</h2><div style="overflow-x:auto;"><table>
-      <tr><th>Despesa</th><th>Categoria</th><th>Empresa</th><th class="num">Valor mensal</th><th class="num">Dia</th><th>A partir de</th><th style="text-align:center;">Ativa</th><th style="text-align:center;">${mesNomeCompleto(mes).split(' de ')[0]}</th><th></th></tr>${rows}</table></div>
-      <p class="small" style="margin-top:8px;">Alterar o valor vale para os meses ainda não pagos; meses já pagos mantêm o valor pago.</p></div>`;
+    <div class="card"><h2>Despesas fixas cadastradas</h2><div class="row-flex" style="margin-bottom:8px;gap:8px;"><span class="small">Mês:</span>${mesAnoCtl('fxMesSel','',mes)}<button class="btn secondary" id="fxMesAtual">Mês atual</button></div><div style="overflow-x:auto;"><table>
+      <tr><th>Despesa</th><th>Categoria</th><th>Empresa</th><th class="num">Valor padrão</th><th class="num">Valor em ${esc(mes.slice(5)+'/'+mes.slice(0,4))}</th><th class="num">Dia</th><th>A partir de</th><th style="text-align:center;">Ativa</th><th style="text-align:center;">${mesNomeCompleto(mes).split(' de ')[0]}</th><th></th></tr>${rows}</table></div>
+      <p class="small" style="margin-top:8px;">“Valor padrão” vale para todos os meses ainda não pagos. “Valor em mês” altera só o mês escolhido (útil para salário variável); meses já pagos mantêm o valor pago.</p></div>`;
 }
 function mesNomeCompleto(ym){ const [y,m]=ym.split('-'); const n=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'][parseInt(m,10)-1]; return n.charAt(0).toUpperCase()+n.slice(1)+' de '+y; }
 function mesDeslocar(ym,delta){ let [y,m]=ym.split('-').map(Number); m+=delta; while(m>12){m-=12;y++;} while(m<1){m+=12;y--;} return y+'-'+String(m).padStart(2,'0'); }
@@ -4378,6 +4392,16 @@ function attachMain(){
       save(DATA); render();
     };
     const up=(sel,fn)=>document.querySelectorAll(sel).forEach(i=>i.onchange=e=>{ const f=F(i); if(!f) return; fn(f,e.target,i); save(DATA); render(); });
+    const fxMes=document.querySelector('.fxMesSel'); if(fxMes) fxMes.onchange=()=>{ FX_MES=fxMes.value||''; render(); };
+    const fxAt=document.getElementById('fxMesAtual'); if(fxAt) fxAt.onclick=()=>{ FX_MES=''; render(); };
+    up('.fxValMes',(f,t)=>{ const ym=FX_MES||hojeISO().slice(0,7), txt=String(t.value).trim(); const mo=fixaMesObj(f,ym);
+      if(txt===''){ delete mo.valor; } else { const v=parseBRL(txt); if(isNaN(v)||v<0) return; if(Math.abs(v-(f.valor||0))<0.005) delete mo.valor; else mo.valor=Math.round(v*100)/100; }
+      if(!mo.baixas.length&&!temValor(mo.valor)&&Object.keys(mo).length===1) delete f.meses[ym]; });
+    document.querySelectorAll('.fxSalCriar').forEach(b=>b.onclick=()=>{ const c=DATA.colaboradores.find(x=>x.id===b.dataset.c); if(!c) return;
+      const emp=document.querySelector('.fxSalEmp[data-c="'+b.dataset.c+'"]').value, val=parseBRL(document.querySelector('.fxSalVal[data-c="'+b.dataset.c+'"]').value), dia=Math.min(31,Math.max(1,parseInt(document.querySelector('.fxSalDia[data-c="'+b.dataset.c+'"]').value,10)||5));
+      if(!emp){ document.querySelector('.fxSalEmp[data-c="'+b.dataset.c+'"]').style.borderColor='var(--bad)'; return; } if(!(val>0)){ document.querySelector('.fxSalVal[data-c="'+b.dataset.c+'"]').style.borderColor='var(--bad)'; return; }
+      DATA.despesasFixas=DATA.despesasFixas||[]; DATA.despesasFixas.push({id:novoId('fx'),nome:'Salário — '+c.nome,categoria:'Salário / pró-labore',empresaId:emp,valor:val,dia,inicio:hojeISO().slice(0,7),ativa:true,meses:{},salarioDe:c.id});
+      logAcao('Salário fixo cadastrado: '+c.nome+' ('+fmt(val)+'/mês)'); save(DATA); render(); });
     up('.fxNome',(f,t)=>{ f.nome=t.value.trim()||f.nome; });
     up('.fxCat',(f,t)=>{ f.categoria=t.value; });
     up('.fxEmp',(f,t)=>{ f.empresaId=t.value; });
