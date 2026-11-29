@@ -21,5 +21,13 @@ const {chromium}=require('/home/claude/.npm-global/lib/node_modules/playwright')
   T('projeção soma lançamentos após a data', r.k.proj===1400, r.k);
   T('diferença -50 quando real 1250', r.k2.dif===-50, r.k2);
   T('salva limite', r.persist===5000);
+  const r2=await p.evaluate(()=>{ window.confirm=()=>true;
+    const antes=DATA.caixa.length; const btn=document.querySelector('.sdAjuste[data-c="c1"]'); const tinha=!!btn; btn.click();
+    const mv=DATA.caixa[DATA.caixa.length-1]; const k=saldosPorConta().emps[0].cs[0];
+    return {tinha,novo:DATA.caixa.length-antes,mv,dif:k.dif,hist:(DATA.minhasEmpresas[0].contas[0].conferencias||[]).length,ajHist:(DATA.minhasEmpresas[0].contas[0].conferencias||[]).slice(-1)[0],tela:/histórico de conferências/i.test(document.body.innerText),semBtn:!document.querySelector('.sdAjuste[data-c="c1"]')}; });
+  T('botão de ajuste aparece com diferença', r2.tinha, r2);
+  T('ajuste de -50 vira saída de 50 na conta, na data do saldo', r2.novo===1&&r2.mv.tipo==='saida'&&r2.mv.valor===50&&r2.mv.contaId==='c1'&&r2.mv.data==='2026-11-10'&&r2.mv.ajuste===true, r2.mv);
+  T('depois do ajuste a diferença zera e o botão some', r2.dif===0&&r2.semBtn, r2);
+  T('histórico registrado e marcado com ajuste', r2.hist>=2&&r2.ajHist&&r2.ajHist.ajuste===50&&r2.tela, r2);
   console.log(ok+' ok, '+f+' falhas'); await b.close(); process.exit(f?1:0);
 })();

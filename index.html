@@ -1418,6 +1418,12 @@ function saldosPorConta(){
   }); if(cs.length) emps.push({e,cs}); });
   return {emps,sem:{n:semN,saldo:Math.round(semS*100)/100}};
 }
+function saldosHistoricoHtml(){
+  const h=[]; (DATA.minhasEmpresas||[]).forEach(e=>(e.contas||[]).forEach(c=>(c.conferencias||[]).forEach(x=>h.push({e,c,x}))));
+  if(!h.length) return '';
+  h.sort((a,b)=>(b.x.quando||'')<(a.x.quando||'')?-1:1);
+  return `<h3 style="margin:14px 0 4px;">Histórico de conferências</h3><table><tr><th>Registrado em</th><th>Empresa / conta</th><th>Data do saldo</th><th class="num">Saldo real</th><th class="num">Saldo no caixa</th><th class="num">Diferença</th><th>Ajuste</th></tr>${h.slice(0,40).map(({e,c,x})=>`<tr><td class="small">${x.quando?new Date(x.quando).toLocaleString('pt-BR'):''}</td><td class="small">${esc(e.nome)} — ${esc(contaRotulo(c))}</td><td>${isoToBr(x.data)}</td><td class="num">${fmt(x.real)}</td><td class="num">${fmt(x.caixa)}</td><td class="num ${Math.abs(x.dif)<0.005?'pos':'neg'}">${Math.abs(x.dif)<0.005?'bate':fmt(x.dif)}</td><td class="small">${x.ajuste?'✔ lançado '+fmt(x.ajuste):''}</td></tr>`).join('')}</table>`;
+}
 function saldosView(){
   const r=saldosPorConta(), cls=v=>v<0?'neg':'pos';
   const inp=(c,e,f,val,ph,w)=>`<input type="text" class="sdCampo" data-e="${esc(e.id)}" data-c="${esc(c.id)}" data-f="${f}" value="${esc(val)}" placeholder="${ph}" style="width:${w||110}px;text-align:right;">`;
@@ -1431,20 +1437,30 @@ function saldosView(){
       <td class="num">${inp(k.c,x.e,'limite',k.lim?String(k.lim).replace('.',','):'','limite')}</td>
       <td class="num">${k.disp===null?'—':fmt(k.disp)}</td>
       <td class="num">${fmt(k.caixaAte)}<div class="small muted">${k.data?'até '+isoToBr(k.data):'todos os lançamentos'}</div></td>
-      <td class="num">${k.dif===null?'—':`<b class="${Math.abs(k.dif)<0.005?'pos':'neg'}">${Math.abs(k.dif)<0.005?'✔ bate':fmt(k.dif)}</b>`}</td>
+      <td class="num">${k.dif===null?'—':`<b class="${Math.abs(k.dif)<0.005?'pos':'neg'}">${Math.abs(k.dif)<0.005?'✔ bate':fmt(k.dif)}</b>`}${k.dif!==null&&Math.abs(k.dif)>=0.005?`<div><button class="btn secondary sdAjuste" data-e="${esc(x.e.id)}" data-c="${esc(k.c.id)}" title="Cria no Fluxo de Caixa um lançamento de ajuste com o valor da diferença">Lançar ajuste</button></div>`:''}</td>
       <td class="num">${inp(k.c,x.e,'saldoInicial',k.ini?String(k.ini).replace('.',','):'','saldo inicial',90)}</td></tr>`).join('');
   }).join('');
   return `<div class="card"><h2>Saldos reais x caixa</h2>
     <p class="small">Informe, para cada conta, o <b>saldo real</b> do extrato, a <b>data</b> dele e o <b>limite</b> (cheque especial/conta garantida). O app compara com o que foi lançado no Fluxo de Caixa até aquela data: <b>diferença = saldo real − saldo do caixa</b>. Diferença zero significa que o caixa está batendo com o banco.</p>
     ${r.emps.length?`<div style="overflow-x:auto;"><table><tr><th>Conta</th><th class="num">Saldo real (extrato)</th><th>Data do saldo</th><th class="num">Saldo real</th><th class="num">Limite</th><th class="num">Disponível (saldo + limite)</th><th class="num">Saldo no caixa</th><th class="num">Diferença</th><th class="num">Saldo inicial</th></tr>${linhas}</table></div>`:'<p class="small">Nenhuma conta bancária cadastrada. Cadastre em Colaboradores › Minhas empresas (CNPJ).</p>'}
     ${r.sem.n?`<p class="small"><i>Sem conta informada:</i> ${r.sem.n} lançamento(s) no caixa (${fmt(r.sem.saldo)}), que não entram nas contas acima. Escolha a conta no Fluxo de Caixa.</p>`:''}
+    ${saldosHistoricoHtml()}
     <p class="small muted"><b>Saldo inicial</b> é o que a conta tinha antes do primeiro lançamento do app; ajuste-o se a diferença for constante. O saldo do caixa = saldo inicial + entradas − saídas.</p></div>`;
 }
 document.addEventListener('change',e=>{ const i=e.target; if(!i||!i.classList||!i.classList.contains('sdCampo')) return;
   const emp=(DATA.minhasEmpresas||[]).find(x=>x.id===i.dataset.e), c=emp&&(emp.contas||[]).find(x=>x.id===i.dataset.c); if(!c) return; const f=i.dataset.f, t=String(i.value).trim();
   if(f==='saldoRealData'){ if(t===''){ delete c.saldoRealData; } else { const iso=brToIso(t); if(!iso){ i.style.borderColor='var(--bad)'; return; } c.saldoRealData=iso; } }
   else { if(t===''){ delete c[f]; } else { const v=parseBRL(t); if(isNaN(v)){ i.style.borderColor='var(--bad)'; return; } c[f]=Math.round(v*100)/100; if(f==='saldoReal'&&!c.saldoRealData) c.saldoRealData=hojeISO(); } }
+  if(f==='saldoReal'&&c.saldoReal!==undefined){ const k=saldosPorConta().emps.flatMap(x=>x.cs).find(x=>x.c.id===c.id); if(k&&k.dif!==null){ c.conferencias=c.conferencias||[]; c.conferencias.push({quando:new Date().toISOString(),data:c.saldoRealData||hojeISO(),real:k.real,caixa:k.caixaAte,dif:k.dif}); if(c.conferencias.length>60) c.conferencias=c.conferencias.slice(-60); } }
   save(DATA); render(); });
+document.addEventListener('click',e=>{ const b=e.target&&e.target.closest&&e.target.closest('.sdAjuste'); if(!b) return;
+  const emp=(DATA.minhasEmpresas||[]).find(x=>x.id===b.dataset.e), c=emp&&(emp.contas||[]).find(x=>x.id===b.dataset.c); if(!c) return;
+  const k=saldosPorConta().emps.flatMap(x=>x.cs).find(x=>x.c.id===c.id); if(!k||k.dif===null||Math.abs(k.dif)<0.005) return;
+  const v=Math.abs(k.dif), tipo=k.dif>0?'entrada':'saida', data=c.saldoRealData||hojeISO();
+  if(!confirm('Lançar no Fluxo de Caixa um ajuste de '+(tipo==='entrada'?'ENTRADA':'SAÍDA')+' de '+fmt(v)+' em '+isoToBr(data)+' na conta '+contaRotulo(c)+'?\nO saldo do caixa passa a bater com o saldo real informado. Você pode excluir esse lançamento depois.')) return;
+  DATA.caixa.push({id:'m'+Date.now(),data,desc:'Ajuste de saldo — conferência com o extrato (pagamento/recebimento não registrado)',tipo,valor:Math.round(v*100)/100,contaId:c.id,empresaId:emp.id,ajuste:true});
+  const u=(c.conferencias||[]).slice(-1)[0]; if(u&&!u.ajuste&&u.data===data) u.ajuste=Math.round(v*100)/100;
+  logAcao('Ajuste de saldo lançado: '+contaRotulo(c)+' ('+fmt(v)+' '+tipo+')'); save(DATA); render(); });
 
 let CONVITE_ATUAL=null, CONVITE_EMAIL=null, CONVITE_LOTE=null, CONVITE_LOTE_BUSY=false;
 const semAcessoLista=()=>(DATA.colaboradores||[]).filter(c=>{ const em=String(c.email||'').trim().toLowerCase(); return em && !(SB.acessos||[]).some(a=>a.colaborador_id===c.id||String(a.email||'').toLowerCase()===em); });
