@@ -101,6 +101,8 @@ input[type=text],input[type=search],input[type=number],input[type=date],textarea
 .badgeN{margin-left:auto;background:#f59e0b;color:#1a1200;font-style:normal;font-size:11px;font-weight:800;border-radius:10px;padding:1px 7px;}
 .side-foot{margin-top:auto;padding:14px 8px 0;border-top:1px solid rgba(255,255,255,.1);font-size:12px;display:flex;flex-direction:column;gap:8px;}
 .salvAtu{display:flex;gap:6px;}.salvAtu button{flex:1;font-weight:600;}.salvAtu.fixo{position:fixed;left:12px;bottom:12px;z-index:60;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:6px;box-shadow:0 4px 14px rgba(0,0,0,.35);}.salvAtu.fixo button{background:var(--accent);color:#fff;border:0;border-radius:7px;padding:7px 12px;font-size:13px;cursor:pointer;}.salvAtu button:disabled{opacity:.6;cursor:wait;}
+.sdDrawer{position:fixed;top:0;right:0;bottom:0;width:360px;max-width:92vw;background:var(--panel);color:var(--text);border-left:1px solid var(--border);box-shadow:-6px 0 22px rgba(0,0,0,.35);z-index:70;overflow-y:auto;padding:14px;}
+.sdDrawer h3{margin:0;}.sdEmp{border-top:1px solid var(--border);padding:10px 0;}.sdConta{display:flex;justify-content:space-between;gap:8px;align-items:center;margin:6px 0;font-size:13px;}.sdConta input{width:110px;text-align:right;}
 .side-foot .user{color:#fff;font-weight:600;font-size:13px;}
 .side-foot button{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:var(--brand-text);border-radius:7px;padding:6px 9px;font-size:12px;text-align:left;}
 .side-foot button:hover{background:rgba(255,255,255,.16);color:#fff;}
@@ -1365,6 +1367,24 @@ function render(){
   attachSync();
   attachBaixas();
 }
+let SALDOS_ABERTO=false;
+function saldosPorConta(){
+  const mov={}; let semE=0,semS=0,semN=0;
+  (DATA.caixa||[]).forEach(m=>{ const v=+m.valor||0; if(m.contaId&&acharConta(m.contaId)){ const x=mov[m.contaId]=mov[m.contaId]||{e:0,s:0}; if(m.tipo==='entrada') x.e+=v; else x.s+=v; } else { semN++; if(m.tipo==='entrada') semE+=v; else semS+=v; } });
+  const emps=(DATA.minhasEmpresas||[]).map(e=>{ const cs=(e.contas||[]).map(c=>{ const x=mov[c.id]||{e:0,s:0}, ini=+c.saldoInicial||0; return {c,ent:x.e,sai:x.s,ini,saldo:Math.round((ini+x.e-x.s)*100)/100}; }); return {e,cs,total:Math.round(cs.reduce((a,x)=>a+x.saldo,0)*100)/100}; }).filter(x=>x.cs.length);
+  return {emps,sem:{n:semN,saldo:Math.round((semE-semS)*100)/100},geral:Math.round(emps.reduce((a,x)=>a+x.total,0)*100)/100};
+}
+function saldosDrawerHtml(){
+  if(!SALDOS_ABERTO) return '';
+  const r=saldosPorConta();
+  const corpo=r.emps.length?r.emps.map(x=>`<div class="sdEmp"><div class="row-flex" style="justify-content:space-between;"><b>${esc(x.e.nome)}</b><b class="${x.total<0?'neg':'pos'}">${fmt(x.total)}</b></div>${x.cs.map(k=>`<div class="sdConta"><span>${esc(contaRotulo(k.c))}<div class="small muted">+${fmt(k.ent)} · −${fmt(k.sai)}</div></span><span style="text-align:right;"><b class="${k.saldo<0?'neg':''}">${fmt(k.saldo)}</b><div><input type="text" class="sdIni" data-e="${esc(x.e.id)}" data-c="${esc(k.c.id)}" value="${k.ini?esc(String(k.ini).replace('.',',')):''}" placeholder="saldo inicial" title="Saldo da conta antes dos lançamentos do app"></div></span></div>`).join('')}</div>`).join(''):'<p class="small">Nenhuma conta bancária cadastrada. Cadastre em Minhas empresas (CNPJ).</p>';
+  return `<aside class="sdDrawer" id="sdDrawer"><div class="row-flex" style="justify-content:space-between;margin-bottom:8px;"><h3>🏦 Saldos das contas</h3><button class="btn secondary" id="sdFechar">✕</button></div>
+    <div class="row-flex" style="justify-content:space-between;"><span class="small muted">Total geral</span><b style="font-size:18px;">${fmt(r.geral)}</b></div>${corpo}
+    ${r.sem.n?`<div class="sdEmp small"><i>Sem conta informada</i> (${r.sem.n} lançamento${r.sem.n>1?'s':''}): <b>${fmt(r.sem.saldo)}</b> — não entra no total acima.</div>`:''}
+    <p class="small muted">Saldo = saldo inicial + entradas − saídas lançadas no caixa. Informe o saldo inicial de cada conta (o que havia antes de usar o app) para o valor bater com o extrato.</p></aside>`;
+}
+document.addEventListener('click',e=>{ const t=e.target&&e.target.closest&&e.target.closest('#btnSaldos,#sdFechar'); if(!t) return; SALDOS_ABERTO=(t.id==='btnSaldos')?!SALDOS_ABERTO:false; render(); });
+document.addEventListener('change',e=>{ const i=e.target; if(!i||!i.classList||!i.classList.contains('sdIni')) return; const emp=(DATA.minhasEmpresas||[]).find(x=>x.id===i.dataset.e), c=emp&&(emp.contas||[]).find(x=>x.id===i.dataset.c); if(!c) return; const t=String(i.value).trim(); if(t===''){ delete c.saldoInicial; } else { const v=parseBRL(t); if(isNaN(v)){ i.style.borderColor='var(--bad)'; return; } c.saldoInicial=Math.round(v*100)/100; } save(DATA); render(); });
 let CONVITE_ATUAL=null, CONVITE_EMAIL=null, CONVITE_LOTE=null, CONVITE_LOTE_BUSY=false;
 const semAcessoLista=()=>(DATA.colaboradores||[]).filter(c=>{ const em=String(c.email||'').trim().toLowerCase(); return em && !(SB.acessos||[]).some(a=>a.colaborador_id===c.id||String(a.email||'').toLowerCase()===em); });
 function genSenha(){ const a='abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789'; const r=crypto.getRandomValues(new Uint32Array(10)); return Array.from(r,x=>a[x%a.length]).join(''); }
@@ -1533,10 +1553,10 @@ function mainView(){
     if(nV) banner+=`<div class="card" style="border-color:var(--bad);background:var(--bad-bg,rgba(220,60,60,.10));padding:10px 14px;"><div class="row-flex" style="justify-content:space-between;flex-wrap:wrap;gap:8px;"><span>⚠️ <b>${nV} cobrança(s) vencida(s)</b> em ${nO} obra(s) — <b class="neg">${fmt(vV)}</b> a receber já passou do vencimento.</span><button class="btn secondary" id="alertaVenc">Ver vencidas</button></div></div>`; }
   const info=admin?(TAB_INFO[TAB]||TAB_INFO.colaboradores):['Meus pagamentos','Etapas, aprovações e valores a receber'];
   const salvAtu=cls=>SB.on?`<div class="salvAtu ${cls}"><button id="btnSalvar" title="Grava agora o que foi alterado">💾 Salvar</button><button id="btnAtualizar" title="Busca no servidor os dados mais recentes">🔄 Atualizar</button></div>`:'';
-  const foot=`<div class="side-foot">${salvAtu('')}<div class="user">${esc(nome||'')}</div><span id="syncChip">${SYNC_LABEL[SYNC.state]||''}</span>${adminTools}${SB.on?'<button id="alterarSenha">Alterar senha</button>':''}<button id="logout">Sair</button></div>`;
+  const foot=`<div class="side-foot">${admin?'<button id="btnSaldos" style="font-weight:600;">🏦 Saldos das contas</button>':''}${salvAtu('')}<div class="user">${esc(nome||'')}</div><span id="syncChip">${SYNC_LABEL[SYNC.state]||''}</span>${adminTools}${SB.on?'<button id="alterarSenha">Alterar senha</button>':''}<button id="logout">Sair</button></div>`;
   const side=`<aside class="side${MENU_ABERTO?' open':''}"><div class="sidetop"><div class="brand"><img src="${LOGO_ET}" alt="ET Engenharia e Projetos"><span>Financeiro · gestão de obras e caixa</span></div><button class="menuBtn" id="menuBtn">${MENU_ABERTO?'✕ Fechar':'☰ Menu'}</button></div>${tabsHtml}${foot}</aside>`;
   const head=`<div class="pagehead"><div><h1>${info[0]}</h1><div class="sub">${info[1]}</div></div>${admin?'':`<div class="who"><span id="syncChip">${SYNC_LABEL[SYNC.state]||''}</span> ${esc(nome||'')} ${SB.on?'<button id="alterarSenha">Alterar senha</button>':''}<button id="logout">Sair</button></div>`}</div>`;
-  return `<div class="shell ${admin?'':'nosidebar'}">${admin?side:''}<div class="main">${head}<div class="wrap">${banner}${empresaFiltroBar()}${body}</div></div></div>${admin?'':salvAtu('fixo')}`;
+  return `<div class="shell ${admin?'':'nosidebar'}">${admin?side:''}<div class="main">${head}<div class="wrap">${banner}${empresaFiltroBar()}${body}</div></div></div>${admin?'':salvAtu('fixo')}${admin?saldosDrawerHtml():''}`;
 }
 document.addEventListener('click',async e=>{
   const b=e.target&&e.target.closest&&e.target.closest('#btnSalvar,#btnAtualizar'); if(!b||b.disabled||!SB.on) return;
