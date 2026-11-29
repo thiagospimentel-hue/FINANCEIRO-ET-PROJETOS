@@ -137,6 +137,27 @@ td.num{white-space:nowrap;}
   .side.open{max-height:100vh;overflow:auto;} .card{overflow-x:auto;} main,.main{min-width:0;} .shell>*{min-width:0;}
   .shell{grid-template-columns:1fr;} .side .tabs{flex-direction:column;} .loginpage{grid-template-columns:1fr;} .loginbrand{padding:30px;}}
 
+
+/* ===== Celular (até 700px): tabelas largas viram cartões empilhados; blocos de indicadores em 2 colunas ===== */
+@media(max-width:700px){
+  table.stack,table.stack tbody{display:block;width:100%;}
+  table.stack tr:has(> th){display:none;}
+  table.stack tr{display:block;border:1px solid var(--border);border-radius:10px;margin:0 0 10px;padding:6px 12px;background:var(--panel);}
+  table.stack tr.tr-grupo{background:var(--head);border-color:transparent;padding:8px 12px;}
+  table.stack tr.tr-grupo td{display:flex;border:0;padding:3px 0;}
+  table.stack tr.tr-grupo td:first-child{display:block;font-weight:700;text-align:left;border:0;margin:0;padding:3px 0;}
+  table.stack td{display:flex;justify-content:space-between;align-items:center;gap:12px;border:0;padding:5px 0;text-align:right;min-width:0!important;}
+  table.stack td::before{content:attr(data-label);color:var(--muted);font-size:11.5px;text-transform:uppercase;letter-spacing:.03em;text-align:left;flex:none;max-width:48%;}
+  table.stack td:not([data-label])::before{display:none;}
+  table.stack td.stk-t{display:block;font-weight:600;text-align:left;border-bottom:1px solid var(--border);margin-bottom:4px;padding-bottom:7px;}
+  table.stack td.stk-t::before{display:none;}
+  table.stack td:empty,table.stack tr.tr-grupo td:empty{display:none!important;}
+  table.stack td input[type=text],table.stack td input[type=number],table.stack td select{width:150px!important;max-width:55%;min-width:0;}
+  table.stack td .small{display:block;}
+  .card .grid3:not(:has(input,select,textarea)){grid-template-columns:1fr 1fr!important;gap:12px 10px;}
+  .card .grid3:not(:has(input,select,textarea)) b{font-size:16px;}
+}
+
 /* ===== Área do colaborador ===== */
 .hero{background:linear-gradient(135deg,var(--brand) 0%,var(--brand-2) 100%);color:#fff;border-radius:14px;padding:22px 24px;margin-bottom:16px;display:flex;gap:18px;align-items:center;flex-wrap:wrap;box-shadow:var(--shadow);}
 .avatar{color:#fff;width:56px;height:56px;border-radius:50%;background:var(--accent);display:grid;place-items:center;font-size:20px;font-weight:700;flex:none;border:2px solid rgba(255,255,255,.25);}
@@ -1404,6 +1425,20 @@ function render(){
   attachMain();
   attachSync();
   attachBaixas();
+  rotularTabelas();
+}
+// Celular: só apresentação. Tabelas largas ganham rótulos por célula para virar cartões empilhados (CSS em @media 700px).
+function rotularTabelas(){
+  try{ document.querySelectorAll('#app table').forEach(t=>{
+    t.classList.remove('stack'); if(t.classList.contains('nostack')||t.querySelector('.gcell,.sgdesp,[rowspan]')) return;
+    const rows=Array.from(t.rows); const h=rows.find(r=>r.cells.length&&Array.from(r.cells).every(c=>c.tagName==='TH')); if(!h||h.cells.length<4) return;
+    if(Array.from(h.cells).some(c=>c.colSpan>1)) return;
+    const labs=Array.from(h.cells).map(c=>c.textContent.replace(/\s+/g,' ').trim());
+    rows.forEach(r=>{ if(r===h) return; const cs=Array.from(r.cells); cs.forEach(c=>c.classList.remove('stk-t'));
+      if(cs.some(c=>c.colSpan>1)){ r.classList.add('tr-grupo'); let col=0; cs.forEach((c,i)=>{ if(i>0&&labs[col]) c.setAttribute('data-label',labs[col]); col+=c.colSpan||1; }); return; }
+      r.classList.remove('tr-grupo'); cs.forEach((c,i)=>{ if(labs[i]) c.setAttribute('data-label',labs[i]); });
+      const t1=cs.find(c=>c.textContent.trim()); if(t1) t1.classList.add('stk-t'); });
+    t.classList.add('stack'); }); }catch(e){}
 }
 function saldosPorConta(){
   const hoje=hojeISO(); const emps=[]; let semN=0,semS=0;
