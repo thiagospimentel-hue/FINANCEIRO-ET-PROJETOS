@@ -1105,6 +1105,46 @@ let OPEN_COLAB=null, SEL_COLAB=null, COLAB_BUSCA='';
 let OPEN_EQUIPE={};
 let FILTER_CAIXA_OBRA='';
 let FILTER_CAIXA_COLAB='';
+let CX_EMPS=[], CX_CONTAS=[], CX_SEL={}, CX_DD='';   // filtros múltiplos do Fluxo de Caixa (vazio = todos); '__sem__' = lançamentos sem conta
+function movEmpresaId(m){ const o=m.obraId?DATA.obras.find(x=>x.id===m.obraId):null; const e=o?empresaDaObra(o):(m.empresaId||''); if(e) return e; const ac=m.contaId&&acharConta(m.contaId); return ac?ac.emp.id:''; }
+function movPassaCx(m){
+  if(CX_EMPS.length && !CX_EMPS.includes(movEmpresaId(m)||'__sem__')) return false;
+  if(CX_CONTAS.length){ const k=(m.contaId&&acharConta(m.contaId))?m.contaId:'__sem__'; if(!CX_CONTAS.includes(k)) return false; }
+  return true;
+}
+function cxFiltroHtml(){
+  const emps=DATA.minhasEmpresas||[];
+  const chk=(cls,val,lab,arr)=>`<label class="small" style="display:flex;gap:6px;align-items:center;padding:3px 0;"><input type="checkbox" class="${cls}" value="${esc(val)}" ${arr.includes(val)?'checked':''}> ${esc(lab)}</label>`;
+  const dd=(id,rot,n,corpo)=>`<span style="position:relative;display:inline-block;"><button class="btn secondary" id="${id}">${rot}${n?` (${n})`:''} ▾</button>${CX_DD===id?`<div style="position:absolute;z-index:50;top:100%;left:0;min-width:280px;max-height:320px;overflow:auto;background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:8px 10px;box-shadow:0 6px 18px rgba(0,0,0,.35);">${corpo}</div>`:''}</span>`;
+  const corpoE=emps.map(e=>chk('cxEmp',e.id,e.nome,CX_EMPS)).join('')+chk('cxEmp','__sem__','Sem empresa',CX_EMPS);
+  const corpoC=emps.map(e=>(e.contas||[]).map(c=>chk('cxConta',c.id,e.nome+' — '+contaRotulo(c),CX_CONTAS)).join('')).join('')+chk('cxConta','__sem__','Sem conta informada',CX_CONTAS);
+  return `<div class="row-flex" style="gap:8px;flex-wrap:wrap;margin-bottom:8px;"><span class="small"><b>Filtrar:</b></span>${dd('cxDdEmp','Empresas',CX_EMPS.length,corpoE)}${dd('cxDdConta','Contas',CX_CONTAS.length,corpoC)}${(CX_EMPS.length||CX_CONTAS.length)?'<button class="btn secondary" id="cxLimpar">Limpar filtros</button>':''}<span class="small muted">Marque mais de uma opção; vazio = todas.</span></div>`;
+}
+function cxAcoesHtml(lista){
+  const ids=lista.map(m=>m.id), n=ids.filter(i=>CX_SEL[i]).length;
+  const contas=(DATA.minhasEmpresas||[]).flatMap(e=>(e.contas||[]).map(c=>`<option value="${esc(c.id)}">${esc(e.nome)} — ${esc(contaRotulo(c))}</option>`)).join('');
+  return `<div class="row-flex" style="gap:8px;flex-wrap:wrap;margin:8px 0;padding:8px;background:var(--head);border-radius:8px;"><label class="small"><input type="checkbox" id="cxAll" ${ids.length&&n===ids.length?'checked':''}> Selecionar todos (${ids.length})</label>
+    <span class="small"><b>${n}</b> selecionado(s)</span>
+    ${n?`<select id="cxBulkConta"><option value="">— alterar conta para… —</option><option value="__sem__">(sem conta)</option>${contas}</select>
+    <select id="cxBulkEmp"><option value="">— alterar empresa para… —</option>${(DATA.minhasEmpresas||[]).map(e=>`<option value="${esc(e.id)}">${esc(e.nome)}</option>`).join('')}</select>
+    <button class="btn" id="cxAplicar">Aplicar aos selecionados</button>`:''}</div>`;
+}
+document.addEventListener('click',e=>{ const t=e.target&&e.target.closest&&e.target.closest('#cxDdEmp,#cxDdConta,#cxLimpar,#cxAplicar'); if(!t) return;
+  if(t.id==='cxLimpar'){ CX_EMPS=[]; CX_CONTAS=[]; CX_DD=''; render(); return; }
+  if(t.id==='cxAplicar'){
+    const conta=document.getElementById('cxBulkConta').value, emp=document.getElementById('cxBulkEmp').value; if(!conta&&!emp){ alert('Escolha a conta e/ou a empresa para aplicar.'); return; }
+    const ms=DATA.caixa.filter(m=>CX_SEL[m.id]); if(!ms.length) return;
+    if(!confirm('Alterar '+ms.length+' lançamento(s)'+(conta?' — conta: '+(conta==='__sem__'?'sem conta':contaRotulo(acharConta(conta).conta)):'')+(emp?' — empresa: '+empresaNome(emp):'')+'?')) return;
+    let semEmp=0; ms.forEach(m=>{ if(conta){ if(conta==='__sem__') delete m.contaId; else m.contaId=conta; } if(emp){ if(m.obraId) semEmp++; else m.empresaId=emp; } });
+    logAcao('Alteração em lote de '+ms.length+' lançamento(s) do caixa'); CX_SEL={}; save(DATA); render();
+    if(semEmp) setTimeout(()=>alert(semEmp+' lançamento(s) têm obra e seguem a empresa da obra; só a conta foi alterada neles.'),50); return; }
+  CX_DD=(CX_DD===t.id)?'':t.id; render(); });
+document.addEventListener('change',e=>{ const i=e.target; if(!i||!i.classList) return;
+  const alt=(arr,v)=>{ const k=arr.indexOf(v); if(k>=0) arr.splice(k,1); else arr.push(v); };
+  if(i.classList.contains('cxEmp')){ alt(CX_EMPS,i.value); render(); }
+  else if(i.classList.contains('cxConta')){ alt(CX_CONTAS,i.value); render(); }
+  else if(i.classList.contains('cxSel')){ if(i.checked) CX_SEL[i.dataset.id]=1; else delete CX_SEL[i.dataset.id]; render(); }
+  else if(i.id==='cxAll'){ DATA.caixa.filter(m=>movVisivel(m)&&(!FILTER_CAIXA_OBRA||m.obraId===FILTER_CAIXA_OBRA)&&(!FILTER_CAIXA_COLAB||m.colaboradorId===FILTER_CAIXA_COLAB)&&movPassaCx(m)).forEach(m=>{ if(i.checked) CX_SEL[m.id]=1; else delete CX_SEL[m.id]; }); render(); } });
 let FILTER_STATUS='';
 let FILTER_FAT_MES='';
 let FILTER_FAT_STATUS='';
@@ -3387,14 +3427,14 @@ function faturamentoCard(){
     <tr class="hdr"><td colspan="3">Total faturado em ${MES_ABREV[+m-1]}/${y}${FAT_EMP?' — '+esc(empresaNome(FAT_EMP)):''} (${lin.length} NF)</td><td class="num">${fmt(T.b)}</td><td class="num">${fmt(liqFonte(T.b))}</td><td colspan="2" class="small">recebido ${fmt(T.r)} · a receber ${fmt(Math.max(0,T.b-T.r))}</td></tr></table></div></div>`;
 }
 function caixaView(){
-  let lista=DATA.caixa.filter(movVisivel);
+  let lista=DATA.caixa.filter(movVisivel).filter(movPassaCx);
   if(FILTER_CAIXA_OBRA) lista=lista.filter(m=>m.obraId===FILTER_CAIXA_OBRA);
   if(FILTER_CAIXA_COLAB) lista=lista.filter(m=>m.colaboradorId===FILTER_CAIXA_COLAB);
   const contasOpts=(DATA.minhasEmpresas||[]).flatMap(e=>(e.contas||[]).map(c=>`<option value="${esc(c.id)}">${esc(e.nome)} — ${esc(contaRotulo(c))}</option>`)).join('');
   const rows=lista.slice().sort((a,b)=>a.data<b.data?1:-1).map(m=>{
     const obraNome = DATA.obras.find(o=>o.id===m.obraId)?.nomeObra || '—';
     const colNome = m.colaboradorId ? colabNome(m.colaboradorId) : '—';
-    return `<tr>
+    return `<tr><td><input type="checkbox" class="cxSel" data-id="${esc(m.id)}" ${CX_SEL[m.id]?'checked':''}></td>
       <td>${new Date(m.data+'T00:00').toLocaleDateString('pt-BR')}</td><td>${esc(m.desc)}</td>
       <td class="small">${esc(obraNome)}</td><td class="small">${esc(colNome)}</td>
       <td class="small">${contasOpts?`<select class="movContaSel" data-id="${esc(m.id)}" style="max-width:170px;"><option value="">— sem conta —</option>${contasOpts.replace('value="'+esc(m.contaId||'#')+'"','value="'+esc(m.contaId||'#')+'" selected')}</select>`:'—'}</td>
@@ -3414,6 +3454,7 @@ function caixaView(){
       <select id="movEmpresa" title="Empresa (usada quando o lançamento não tem obra)"><option value="">— empresa —</option>${DATA.minhasEmpresas.map(e=>`<option value="${esc(e.id)}" ${FILTER_EMPRESA===e.id?'selected':''}>${esc(e.nome)}</option>`).join('')}</select>
       <button class="btn" id="addMov">Adicionar</button></div></div>
     <div class="card">
+      ${cxFiltroHtml()}
       <div class="row-flex" style="justify-content:space-between;flex-wrap:wrap;">
         <div class="row-flex">
           <label class="small">Filtrar por obra:</label>
@@ -3421,10 +3462,10 @@ function caixaView(){
           <label class="small">Filtrar por colaborador:</label>
           <select id="filterCaixaColab"><option value="">— Todos —</option>${colabOptions(FILTER_CAIXA_COLAB)}</select>
         </div>
-        <h2 style="margin:0;">Saldo ${FILTER_CAIXA_OBRA||FILTER_CAIXA_COLAB||FILTER_EMPRESA?'(filtrado)':''}: <span class="${saldoFiltrado>=0?'pos':'neg'}">${fmt(saldoFiltrado)}</span></h2>
+        <h2 style="margin:0;">Saldo ${FILTER_CAIXA_OBRA||FILTER_CAIXA_COLAB||FILTER_EMPRESA||CX_EMPS.length||CX_CONTAS.length?'(filtrado)':''}: <span class="${saldoFiltrado>=0?'pos':'neg'}">${fmt(saldoFiltrado)}</span></h2>
       </div>
-      ${(FILTER_CAIXA_OBRA||FILTER_CAIXA_COLAB||FILTER_EMPRESA)?`<p class="small">Saldo geral (sem filtro): ${fmt(saldoGeral)}</p>`:''}
-      <table><tr><th>Data</th><th>Descrição</th><th>Obra</th><th>Colaborador</th><th>Conta</th><th class="num">Valor</th><th></th></tr>${rows}</table>
+      ${(FILTER_CAIXA_OBRA||FILTER_CAIXA_COLAB||FILTER_EMPRESA||CX_EMPS.length||CX_CONTAS.length)?`<p class="small">Saldo geral (sem filtro): ${fmt(saldoGeral)}</p>`:''}
+      ${cxAcoesHtml(lista)}<table><tr><th></th><th>Data</th><th>Descrição</th><th>Obra</th><th>Colaborador</th><th>Conta</th><th class="num">Valor</th><th></th></tr>${rows}</table>
     </div>
     <div class="card"><h2>Histórico de ações</h2>
       ${(DATA.historico||[]).slice(0,30).map(h=>`<div class="small" style="padding:3px 0;border-bottom:1px solid var(--border);">${new Date(h.quando).toLocaleString('pt-BR')} — ${esc(h.txt)}</div>`).join('') || '<p class="small">Nenhuma ação registrada ainda.</p>'}
