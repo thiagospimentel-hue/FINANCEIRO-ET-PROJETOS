@@ -3817,6 +3817,7 @@ function colabPagamentosView(){
   if(FILTER_MEUS_SIT) fl=fl.filter(l=>grupoSit(l.sit)===FILTER_MEUS_SIT);
   const porObra={}; fl.forEach(l=>{ (porObra[l.obraId]=porObra[l.obraId]||[]).push(l); });
   const PILL={pendente:'Em andamento',aguardando:'Aguardando aprovação',aprovado:'Aprovada — a receber',parcial:'Pago parcialmente',pago:'Pago'};
+  const concluidoAgu=linhas.filter(l=>l.sit==='aguardando').reduce((a,l)=>a+(+l.val||0),0);
   const obraCards=Object.keys(porObra).map(oid=>{
     const ls=porObra[oid]; const nome=ls[0].obra||'';
     const tot=ls.reduce((a,l)=>a+l.val,0), pg=ls.reduce((a,l)=>a+l.pago,0);
@@ -3832,7 +3833,7 @@ function colabPagamentosView(){
         <div>${acao}</div></div>`;
     }).join('');
     const disc=(ls.find(l=>l.disciplinas)||{}).disciplinas||'';
-    return `<div class="obracard"><div class="obrahead"><b>🏗️ ${esc(nome)}</b><span class="res">Contratado ${fmt(tot)} · Recebido <b class="pos">${fmt(pg)}</b></span></div>${disc?`<div class="small" style="padding:8px 16px;border-bottom:1px solid var(--border);">🛠️ Sua disciplina nesta obra: <b>${esc(disc)}</b></div>`:''}${rows}</div>`;
+    return `<div class="obracard"><div class="obrahead"><b>🏗️ ${esc(nome)}</b><span class="res">Contratado ${fmt(tot)} · Concluído a receber <b>${fmt(ls.reduce((a,l)=>a+(l.sit==='aguardando'?(+l.val||0):l.aprovado?(+l.saldo||0):0),0))}</b> · Recebido <b class="pos">${fmt(pg)}</b></span></div>${disc?`<div class="small" style="padding:8px 16px;border-bottom:1px solid var(--border);">🛠️ Sua disciplina nesta obra: <b>${esc(disc)}</b></div>`:''}${rows}</div>`;
   }).join('') || `<div class="obracard"><div class="vazio">${linhas.length?'Nenhuma etapa com este filtro.':'Você ainda não tem etapas atribuídas.'}</div></div>`;
   // conferência mensal (média): devido x pago, igual à do administrador, somente leitura
   const conf0=(SB.on&&SESSION.role==='colab')?((SB.ficha&&SB.ficha.conferencia)||[]):confMensalColab(SESSION.userId).map(r=>({ym:r.ym,dev:r.dev,pago:r.pago,dif:r.dif,acum:r.acum,pagoEm:((((u.pagoRegistro)||{})[r.ym])||{}).data||''}));
@@ -3857,8 +3858,9 @@ function colabPagamentosView(){
   return `<div class="hero"><div class="avatar">${esc(ini)}</div>
       <div><h2>${saud}, ${esc((u.nome||'').split(' ')[0])}</h2><div class="cargo">${esc(u.cargo||'Colaborador')}</div></div>
       <div class="prog"><div class="lbl"><span>Recebido do que já foi aprovado</span><b>${fmt(pago)} de ${fmt(aprovado)}</b></div><div class="bar"><i style="width:${pctPago.toFixed(1)}%"></i></div></div></div>
-    <div class="kpis">
+    <div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));">
       <div class="kpi"><div class="k">Contratado</div><div class="v">${fmt(total)}</div></div>
+      <div class="kpi" style="border-left-color:var(--acc,#4a9fd8);"><div class="k">Tarefas concluídas — total a receber</div><div class="v">${fmt(concluidoAgu+saldo)}</div><div class="small muted">${fmt(concluidoAgu)} aguardando aprovação + ${fmt(saldo)} já aprovado</div></div>
       <div class="kpi warn"><div class="k">Aprovado a receber</div><div class="v">${fmt(aprovado)}</div></div>
       <div class="kpi ok"><div class="k">Já recebido</div><div class="v pos">${fmt(pago)}</div></div>
       <div class="kpi ${saldo>0.005?'bad':'ok'}"><div class="k">Saldo a receber</div><div class="v">${fmt(saldo)}</div></div>
