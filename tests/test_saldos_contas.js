@@ -29,5 +29,16 @@ const {chromium}=require('/home/claude/.npm-global/lib/node_modules/playwright')
   T('ajuste de -50 vira saída de 50 na conta, na data do saldo', r2.novo===1&&r2.mv.tipo==='saida'&&r2.mv.valor===50&&r2.mv.contaId==='c1'&&r2.mv.data==='2026-11-10'&&r2.mv.ajuste===true, r2.mv);
   T('depois do ajuste a diferença zera e o botão some', r2.dif===0&&r2.semBtn, r2);
   T('histórico registrado e marcado com ajuste', r2.hist>=2&&r2.ajHist&&r2.ajHist.ajuste===50&&r2.tela, r2);
+  const r3=await p.evaluate(()=>{ 
+    DATA.obras=[{id:'o9',nomeObra:'X',empresaId:'e1',servicos:[],equipe:[],etapasPagamento:[
+      {id:'a1',nome:'E1',pct:0,valorFixo:10000,nfNumero:'123',nfData:'2026-11-20',contaId:'c1',baixas:[]},
+      {id:'a2',nome:'E2',pct:0,valorFixo:4000,nfNumero:'124',nfData:'2026-11-21',contaId:'c1',baixas:[{id:'b',data:'2026-11-25',valor:1000}]},
+      {id:'a3',nome:'E3',pct:0,valorFixo:5000,nfNumero:'',contaId:'c1',baixas:[]},
+      {id:'a4',nome:'E4',pct:0,valorFixo:2000,nfNumero:'125',nfData:'2026-11-22',baixas:[]}]}];
+    render(); const s=saldosPorConta(); const k=s.emps[0].cs[0];
+    return {nfN:k.nfN,nfLiq:k.nfLiq,prev:k.prev,real:k.real,proj:k.proj,sem:s.nfSem,txt:document.body.innerText.includes('Saldo previsto')}; });
+  T('NFs a receber líquido na conta (sem NF e sem conta ficam de fora)', r3.nfN===2&&Math.abs(r3.nfLiq-(liq=>liq)(9385+2815.5))<0.02, r3);
+  T('saldo previsto = real + NFs líquidas', Math.abs(r3.prev-(r3.proj+r3.nfLiq))<0.011, r3);
+  T('NF sem conta avisada', r3.sem.n===1&&r3.txt, r3);
   console.log(ok+' ok, '+f+' falhas'); await b.close(); process.exit(f?1:0);
 })();

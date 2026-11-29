@@ -1407,6 +1407,9 @@ function render(){
 }
 function saldosPorConta(){
   const hoje=hojeISO(); const emps=[]; let semN=0,semS=0;
+  const nfC={}, nfSem={n:0,v:0};   // NFs emitidas com saldo a receber (líquido de retenção), por conta de recebimento
+  (DATA.obras||[]).forEach(o=>(o.etapasPagamento||[]).forEach(e=>{ if(!(e.nfNumero||e.nfData)) return; const sd=Math.max(0,r2(valorEtapaContrato(o,e)-baixaTotal(e))); if(sd<0.005) return; const liq=liqFonte(sd);
+    if(e.contaId&&acharConta(e.contaId)){ const x=nfC[e.contaId]=nfC[e.contaId]||{n:0,v:0}; x.n++; x.v=r2(x.v+liq); } else { nfSem.n++; nfSem.v=r2(nfSem.v+liq); } }));
   (DATA.caixa||[]).forEach(m=>{ if(!(m.contaId&&acharConta(m.contaId))){ semN++; semS+=(m.tipo==='entrada'?1:-1)*(+m.valor||0); } });
   (DATA.minhasEmpresas||[]).forEach(e=>{ const cs=(e.contas||[]).map(c=>{
     const ini=+c.saldoInicial||0; let ate=0,apos=0,tot=0; const dt=c.saldoRealData||'';
@@ -1414,9 +1417,10 @@ function saldosPorConta(){
     const temReal=c.saldoReal!==undefined&&c.saldoReal!==null&&c.saldoReal!=='';
     const real=temReal?+c.saldoReal:null, lim=+c.limite||0, r2=x=>Math.round(x*100)/100;
     const caixaAte=r2(ini+(dt?ate:tot));
-    return {c,ini,caixa:r2(ini+tot),caixaAte,real,lim,data:dt,disp:temReal?r2(real+lim):null,dif:temReal?r2(real-caixaAte):null,proj:temReal?r2(real+apos):null};
+    const nf=nfC[c.id]||{n:0,v:0}, base=temReal?r2(real+apos):r2(ini+tot);
+    return {c,ini,caixa:r2(ini+tot),caixaAte,real,lim,data:dt,disp:temReal?r2(real+lim):null,dif:temReal?r2(real-caixaAte):null,proj:temReal?r2(real+apos):null,nfN:nf.n,nfLiq:nf.v,prev:r2(base+nf.v)};
   }); if(cs.length) emps.push({e,cs}); });
-  return {emps,sem:{n:semN,saldo:Math.round(semS*100)/100}};
+  return {emps,sem:{n:semN,saldo:Math.round(semS*100)/100},nfSem};
 }
 function saldosHistoricoHtml(){
   const h=[]; (DATA.minhasEmpresas||[]).forEach(e=>(e.contas||[]).forEach(c=>(c.conferencias||[]).forEach(x=>h.push({e,c,x}))));
@@ -1428,8 +1432,8 @@ function saldosView(){
   const r=saldosPorConta(), cls=v=>v<0?'neg':'pos';
   const inp=(c,e,f,val,ph,w)=>`<input type="text" class="sdCampo" data-e="${esc(e.id)}" data-c="${esc(c.id)}" data-f="${f}" value="${esc(val)}" placeholder="${ph}" style="width:${w||110}px;text-align:right;">`;
   const linhas=r.emps.map(x=>{
-    const t=x.cs.reduce((a,k)=>({real:a.real+(k.real||0),lim:a.lim+k.lim,caixa:a.caixa+k.caixa,n:a.n+(k.real===null?0:1)}),{real:0,lim:0,caixa:0,n:0});
-    return `<tr style="background:var(--head);"><td colspan="3"><b>${esc(x.e.nome)}</b></td><td class="num"><b>${t.n?fmt(t.real):'—'}</b></td><td class="num"><b>${fmt(t.lim)}</b></td><td class="num"><b>${t.n?fmt(t.real+t.lim):'—'}</b></td><td class="num"><b>${fmt(t.caixa)}</b></td><td></td><td></td></tr>`+
+    const t=x.cs.reduce((a,k)=>({real:a.real+(k.real||0),lim:a.lim+k.lim,caixa:a.caixa+k.caixa,n:a.n+(k.real===null?0:1),nf:a.nf+k.nfLiq,prev:a.prev+k.prev}),{real:0,lim:0,caixa:0,n:0,nf:0,prev:0});
+    return `<tr style="background:var(--head);"><td colspan="3"><b>${esc(x.e.nome)}</b></td><td class="num"><b>${t.n?fmt(t.real):'—'}</b></td><td class="num"><b>${fmt(t.lim)}</b></td><td class="num"><b>${t.n?fmt(t.real+t.lim):'—'}</b></td><td class="num"><b>${fmt(t.caixa)}</b></td><td></td><td class="num"><b>${fmt(t.nf)}</b></td><td class="num"><b>${fmt(t.prev)}</b></td><td></td></tr>`+
     x.cs.map(k=>`<tr><td>${esc(contaRotulo(k.c))}</td>
       <td class="num">${inp(k.c,x.e,'saldoReal',k.real===null?'':String(k.real).replace('.',','),'saldo no banco')}</td>
       <td><input type="text" class="sdCampo dateBr" data-e="${esc(x.e.id)}" data-c="${esc(k.c.id)}" data-f="saldoRealData" value="${esc(isoToBr(k.data))}" placeholder="dd/mm/aaaa" style="width:96px;"></td>
@@ -1438,12 +1442,16 @@ function saldosView(){
       <td class="num">${k.disp===null?'—':fmt(k.disp)}</td>
       <td class="num">${fmt(k.caixaAte)}<div class="small muted">${k.data?'até '+isoToBr(k.data):'todos os lançamentos'}</div></td>
       <td class="num">${k.dif===null?'—':`<b class="${Math.abs(k.dif)<0.005?'pos':'neg'}">${Math.abs(k.dif)<0.005?'✔ bate':fmt(k.dif)}</b>`}${k.dif!==null&&Math.abs(k.dif)>=0.005?`<div><button class="btn secondary sdAjuste" data-e="${esc(x.e.id)}" data-c="${esc(k.c.id)}" title="Cria no Fluxo de Caixa um lançamento de ajuste com o valor da diferença">Lançar ajuste</button></div>`:''}</td>
+      <td class="num">${k.nfLiq?fmt(k.nfLiq)+`<div class="small muted">${k.nfN} NF</div>`:'—'}</td>
+      <td class="num"><b class="${k.prev<0?'neg':''}">${fmt(k.prev)}</b></td>
       <td class="num">${inp(k.c,x.e,'saldoInicial',k.ini?String(k.ini).replace('.',','):'','saldo inicial',90)}</td></tr>`).join('');
   }).join('');
   return `<div class="card"><h2>Saldos reais x caixa</h2>
     <p class="small">Informe, para cada conta, o <b>saldo real</b> do extrato, a <b>data</b> dele e o <b>limite</b> (cheque especial/conta garantida). O app compara com o que foi lançado no Fluxo de Caixa até aquela data: <b>diferença = saldo real − saldo do caixa</b>. Diferença zero significa que o caixa está batendo com o banco.</p>
-    ${r.emps.length?`<div style="overflow-x:auto;"><table><tr><th>Conta</th><th class="num">Saldo real (extrato)</th><th>Data do saldo</th><th class="num">Saldo real</th><th class="num">Limite</th><th class="num">Disponível (saldo + limite)</th><th class="num">Saldo no caixa</th><th class="num">Diferença</th><th class="num">Saldo inicial</th></tr>${linhas}</table></div>`:'<p class="small">Nenhuma conta bancária cadastrada. Cadastre em Colaboradores › Minhas empresas (CNPJ).</p>'}
+    ${r.emps.length?`<div style="overflow-x:auto;"><table><tr><th>Conta</th><th class="num">Saldo real (extrato)</th><th>Data do saldo</th><th class="num">Saldo real</th><th class="num">Limite</th><th class="num">Disponível (saldo + limite)</th><th class="num">Saldo no caixa</th><th class="num">Diferença</th><th class="num">NFs a receber (líquido)</th><th class="num">Saldo previsto</th><th class="num">Saldo inicial</th></tr>${linhas}</table></div>`:'<p class="small">Nenhuma conta bancária cadastrada. Cadastre em Colaboradores › Minhas empresas (CNPJ).</p>'}
     ${r.sem.n?`<p class="small"><i>Sem conta informada:</i> ${r.sem.n} lançamento(s) no caixa (${fmt(r.sem.saldo)}), que não entram nas contas acima. Escolha a conta no Fluxo de Caixa.</p>`:''}
+    ${r.nfSem.n?`<p class="small"><i>NFs sem conta de recebimento:</i> ${r.nfSem.n} NF(s) emitida(s) com saldo a receber (${fmt(r.nfSem.v)} líquido) ainda não entram em nenhuma conta. Escolha a conta de recebimento em "Resumo p/ Cobrança".</p>`:''}
+    <p class="small muted"><b>NFs a receber</b> = saldo das NFs já emitidas e ainda não recebidas, na conta escolhida para receber, já descontada a retenção na fonte (${RET_FONTE.toString().replace('.',',')}%). <b>Saldo previsto</b> = saldo da conta (real, quando informado, ou do caixa) + NFs a receber (líquido). Atualiza sozinho a cada NF emitida ou recebida.</p>
     ${saldosHistoricoHtml()}
     <p class="small muted"><b>Saldo inicial</b> é o que a conta tinha antes do primeiro lançamento do app; ajuste-o se a diferença for constante. O saldo do caixa = saldo inicial + entradas − saídas.</p></div>`;
 }
