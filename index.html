@@ -1501,7 +1501,10 @@ function saldosView(){
       <td class="num"><b class="${k.prev<0?'neg':''}">${fmt(k.prev)}</b></td>
       <td class="num">${inp(k.c,x.e,'saldoInicial',k.ini?String(k.ini).replace('.',','):'','saldo inicial',90)}</td></tr>`).join('');
   }).join('');
-  return `${recebBrutosCard()}<div class="card"><h2>Saldos reais x caixa</h2>
+  const todas=r.emps.flatMap(x=>x.cs), comReal=todas.filter(k=>k.real!==null);
+  const gReal=Math.round(comReal.reduce((a,k)=>a+k.real,0)*100)/100, gLim=Math.round(todas.reduce((a,k)=>a+k.lim,0)*100)/100;
+  const kpiG=`<div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));"><div class="kpi"><div class="k">Saldo real total (sem limite)</div><div class="v">${fmt(gReal)}</div><div class="small muted">${comReal.length} de ${todas.length} conta(s) com saldo informado</div></div><div class="kpi"><div class="k">Limite total</div><div class="v">${fmt(gLim)}</div></div><div class="kpi ok"><div class="k">Saldo total com limite</div><div class="v">${fmt(gReal+gLim)}</div></div></div>`;
+  return `${kpiG}${recebBrutosCard()}<div class="card"><h2>Saldos reais x caixa</h2>
     <p class="small">Informe, para cada conta, o <b>saldo real</b> do extrato, a <b>data</b> dele e o <b>limite</b> (cheque especial/conta garantida). O app compara com o que foi lançado no Fluxo de Caixa até aquela data: <b>diferença = saldo real − saldo do caixa</b>. Diferença zero significa que o caixa está batendo com o banco.</p>
     ${r.emps.length?`<div style="overflow-x:auto;"><table><tr><th>Conta</th><th class="num">Saldo real (extrato)</th><th>Data do saldo</th><th class="num">Saldo real</th><th class="num">Limite</th><th class="num">Disponível (saldo + limite)</th><th class="num">Saldo no caixa</th><th class="num">Diferença</th><th class="num">NFs a receber (líquido)</th><th class="num">Saldo previsto</th><th class="num">Saldo inicial</th></tr>${linhas}</table></div>`:'<p class="small">Nenhuma conta bancária cadastrada. Cadastre em Colaboradores › Minhas empresas (CNPJ).</p>'}
     ${r.sem.n?`<p class="small"><i>Sem conta informada:</i> ${r.sem.n} lançamento(s) no caixa (${fmt(r.sem.saldo)}), que não entram nas contas acima. Escolha a conta no Fluxo de Caixa.</p>`:''}

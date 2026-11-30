@@ -40,5 +40,7 @@ const {chromium}=require('/home/claude/.npm-global/lib/node_modules/playwright')
   T('NFs a receber líquido na conta (sem NF e sem conta ficam de fora)', r3.nfN===2&&Math.abs(r3.nfLiq-(liq=>liq)(9385+2815.5))<0.02, r3);
   T('saldo previsto = real + NFs líquidas', Math.abs(r3.prev-(r3.proj+r3.nfLiq))<0.011, r3);
   T('NF sem conta avisada', r3.sem.n===1&&r3.txt, r3);
+  const r4=await p.evaluate(()=>{ DATA.obras=[]; DATA.minhasEmpresas[0].contas[0].saldoReal=1000; DATA.minhasEmpresas[0].contas[0].limite=200; DATA.minhasEmpresas[0].contas[1].saldoReal=300; DATA.minhasEmpresas[1].contas[0].limite=500; render(); return document.querySelector('.kpis').innerText.replace(/\s+/g,' '); });
+  T('totais gerais com e sem limite', /1\.300,00/.test(r4)&&/700,00/.test(r4)&&/2\.000,00/.test(r4), r4);
   console.log(ok+' ok, '+f+' falhas'); await b.close(); process.exit(f?1:0);
 })();
