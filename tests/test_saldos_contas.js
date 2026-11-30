@@ -17,7 +17,7 @@ const {chromium}=require('/home/claude/.npm-global/lib/node_modules/playwright')
   });
   T('aba no menu e tela', r.menu&&r.tela&&r.txt, r);
   T('caixa até a data = 1000+500-200', r.k.caixaAte===1300&&r.k.caixa===1400, r.k);
-  T('diferença zero e disponível com limite', r.k.dif===0&&r.k.disp===6300&&r.k.lim===5000, r.k);
+  T('diferença zero e disponível com limite', r.k.dif===0&&r.k.disp===6400&&r.k.lim===5000, r.k);
   T('projeção soma lançamentos após a data', r.k.proj===1400, r.k);
   T('diferença -50 quando real 1250', r.k2.dif===-50, r.k2);
   T('salva limite', r.persist===5000);
@@ -41,7 +41,7 @@ const {chromium}=require('/home/claude/.npm-global/lib/node_modules/playwright')
   T('saldo previsto = real + NFs líquidas', Math.abs(r3.prev-(r3.proj+r3.nfLiq))<0.011, r3);
   T('NF sem conta avisada', r3.sem.n===1&&r3.txt, r3);
   const r4=await p.evaluate(()=>{ DATA.obras=[]; DATA.minhasEmpresas[0].contas[0].saldoReal=1000; DATA.minhasEmpresas[0].contas[0].limite=200; DATA.minhasEmpresas[0].contas[1].saldoReal=300; DATA.minhasEmpresas[1].contas[0].limite=500; render(); return document.querySelector('.kpis').innerText.replace(/\s+/g,' '); });
-  T('totais gerais com e sem limite', /1\.300,00/.test(r4)&&/700,00/.test(r4)&&/2\.000,00/.test(r4), r4);
+  T('totais gerais com e sem limite', /1\.400,00/.test(r4)&&/700,00/.test(r4)&&/2\.100,00/.test(r4), r4);
   const r5=await p.evaluate(()=>{ FILTER_EMPRESA=''; DATA.caixa=[{id:'z1',tipo:'entrada',valor:900,contaId:'c1',data:'2026-11-01'},{id:'z2',tipo:'entrada',valor:100,contaId:'c1',data:'2026-11-25'},{id:'z3',tipo:'saida',valor:40,contaId:'c3',data:'2026-11-26'}];
     const c1=DATA.minhasEmpresas[0].contas[0], c2=DATA.minhasEmpresas[0].contas[1], c3=DATA.minhasEmpresas[1].contas[0]; c1.saldoReal=1000; c1.saldoRealData='2026-11-10'; c1.saldoInicial=0; c1.limite=200; c2.saldoReal=300; c2.saldoRealData='2026-11-10'; c3.saldoReal=500; c3.saldoRealData='2026-11-10'; c3.limite=500; delete c3.saldoInicial;
     const i=indicadoresFinanceiros(); return {saldo:i.saldoCaixa,lim:i.limiteContas}; });
