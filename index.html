@@ -1453,7 +1453,7 @@ function saldosPorConta(){
     const real=temReal?+c.saldoReal:null, lim=+c.limite||0, r2=x=>Math.round(x*100)/100;
     const caixaAte=r2(ini+(dt?ate:tot));
     const nf=nfC[c.id]||{n:0,v:0}, base=temReal?r2(real+apos):r2(ini+tot);
-    return {c,ini,caixa:r2(ini+tot),caixaAte,real,lim,data:dt,disp:temReal?r2(real+lim):null,dif:temReal?r2(real-caixaAte):null,proj:temReal?r2(real+apos):null,nfN:nf.n,nfLiq:nf.v,prev:r2(base+nf.v)};
+    return {c,ini,caixa:r2(ini+tot),caixaAte,real,lim,data:dt,disp:temReal?r2(real+lim):null,dif:temReal?r2(real-caixaAte):null,proj:temReal?r2(real+apos):null,atual:base,nfN:nf.n,nfLiq:nf.v,prev:r2(base+nf.v)};
   }); if(cs.length) emps.push({e,cs}); });
   return {emps,sem:{n:semN,saldo:Math.round(semS*100)/100},nfSem};
 }
@@ -2384,8 +2384,10 @@ function indicadoresFinanceiros(){
     const k=e.pagarEm? e.pagarEm.slice(0,7):'sem'; saidasPrev[k]=(saidasPrev[k]||0)+sal;
   })));
   const aPagar=aPagarContas+eq.saldo;
-  const saldoCaixa=entradas-saidas;
-  return {mes,entradas,saidas,recebidoMes,pagoMes,aReceber,aFaturar,vencidoReceber,aPagarContas,vencidoPagar,aPagar,eq,saldoCaixa,saldoProjetado:saldoCaixa+aReceber-aPagar,entradasPrev,saidasPrev};
+  // Saldo em contas = saldo real informado (+ movimentos depois da data dele) ou, sem saldo real, saldo inicial + caixa; mesma conta da aba Saldos das contas
+  let saldoCaixa=entradas-saidas, limiteContas=0, temContas=false;
+  try{ const sc=saldosPorConta().emps.filter(x=>empresaPassa(x.e.id)); if(sc.length){ temContas=true; saldoCaixa=Math.round(sc.reduce((a,x)=>a+x.cs.reduce((b,k)=>b+k.atual,0),0)*100)/100; limiteContas=sc.reduce((a,x)=>a+x.cs.reduce((b,k)=>b+k.lim,0),0); } }catch(e){}
+  return {mes,entradas,saidas,recebidoMes,pagoMes,aReceber,aFaturar,vencidoReceber,aPagarContas,vencidoPagar,aPagar,eq,saldoCaixa,limiteContas,temContas,saldoProjetado:saldoCaixa+aReceber-aPagar,entradasPrev,saidasPrev};
 }
 function fluxoProjetadoCard(ind){
   const hoje=hojeISO(), mesAtual=hoje.slice(0,7);
@@ -2562,7 +2564,7 @@ function dashboardView(){
   <div class="card">
     <h2>Caixa e cobranças — hoje</h2>
     <div class="grid3">
-      <div><span class="small">Saldo em caixa</span><br><b class="${ind.saldoCaixa>=0?'pos':'neg'}">${fmt(ind.saldoCaixa)}</b></div>
+      <div><span class="small">${ind.temContas?'Saldo em contas':'Saldo em caixa'}</span><br><b class="${ind.saldoCaixa>=0?'pos':'neg'}">${fmt(ind.saldoCaixa)}</b>${ind.limiteContas>0.004?`<div class="small muted">com limite: ${fmt(ind.saldoCaixa+ind.limiteContas)}</div>`:''}</div>
       <div><span class="small">Recebido no mês</span><br><b class="pos">${fmt(ind.recebidoMes)}</b></div>
       <div><span class="small">Pago no mês</span><br><b>${fmt(ind.pagoMes)}</b></div>
     </div>

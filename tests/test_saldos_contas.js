@@ -42,5 +42,9 @@ const {chromium}=require('/home/claude/.npm-global/lib/node_modules/playwright')
   T('NF sem conta avisada', r3.sem.n===1&&r3.txt, r3);
   const r4=await p.evaluate(()=>{ DATA.obras=[]; DATA.minhasEmpresas[0].contas[0].saldoReal=1000; DATA.minhasEmpresas[0].contas[0].limite=200; DATA.minhasEmpresas[0].contas[1].saldoReal=300; DATA.minhasEmpresas[1].contas[0].limite=500; render(); return document.querySelector('.kpis').innerText.replace(/\s+/g,' '); });
   T('totais gerais com e sem limite', /1\.300,00/.test(r4)&&/700,00/.test(r4)&&/2\.000,00/.test(r4), r4);
+  const r5=await p.evaluate(()=>{ FILTER_EMPRESA=''; DATA.caixa=[{id:'z1',tipo:'entrada',valor:900,contaId:'c1',data:'2026-11-01'},{id:'z2',tipo:'entrada',valor:100,contaId:'c1',data:'2026-11-25'},{id:'z3',tipo:'saida',valor:40,contaId:'c3',data:'2026-11-26'}];
+    const c1=DATA.minhasEmpresas[0].contas[0], c2=DATA.minhasEmpresas[0].contas[1], c3=DATA.minhasEmpresas[1].contas[0]; c1.saldoReal=1000; c1.saldoRealData='2026-11-10'; c1.saldoInicial=0; c1.limite=200; c2.saldoReal=300; c2.saldoRealData='2026-11-10'; c3.saldoReal=500; c3.saldoRealData='2026-11-10'; c3.limite=500; delete c3.saldoInicial;
+    const i=indicadoresFinanceiros(); return {saldo:i.saldoCaixa,lim:i.limiteContas}; });
+  T('dashboard: saldo em contas = saldo real + movimentos após a data (1000+100 + 300 + 500-40)', r5.saldo===1860&&r5.lim===700, r5);
   console.log(ok+' ok, '+f+' falhas'); await b.close(); process.exit(f?1:0);
 })();
