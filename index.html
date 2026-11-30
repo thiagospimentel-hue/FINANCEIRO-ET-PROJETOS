@@ -1329,6 +1329,19 @@ function logAcao(txt){
   if(DATA.historico.length>300) DATA.historico.length=300;
 }
 const BX_ULT={};
+// Conta bancária de onde saem os pagamentos (escolhida no topo de Contas a pagar / Equipe no mês; lembrada neste navegador)
+let CONTA_SAIDA=(()=>{ try{ return localStorage.getItem('financeiro_conta_saida')||''; }catch(e){ return ''; } })();
+function contasSaidaLista(){ return (DATA.minhasEmpresas||[]).flatMap(e=>(e.contas||[]).map(c=>({id:c.id,rot:(e.nome||'')+' — '+contaRotulo(c),emp:e.id}))); }
+function exigirContaSaida(){
+  if(!contasSaidaLista().length) return true; if(CONTA_SAIDA&&acharConta(CONTA_SAIDA)) return true;
+  alert('Escolha, no topo da tela, a conta bancária de onde saiu o pagamento. Assim o valor é abatido do saldo dessa conta.');
+  const el=document.getElementById('contaSaida'); if(el){ el.style.borderColor='var(--bad)'; el.focus(); } return false;
+}
+function contaSaidaBar(){
+  const l=contasSaidaLista(); if(!l.length) return '';
+  return `<div class="card" style="padding:10px 16px;${CONTA_SAIDA&&acharConta(CONTA_SAIDA)?'':'border-color:var(--warn,#c80);'}"><div class="row-flex" style="gap:8px;flex-wrap:wrap;"><b class="small">Pagar com a conta:</b><select id="contaSaida"><option value="">— escolha a conta de onde sai o pagamento —</option>${l.map(c=>`<option value="${esc(c.id)}" ${c.id===CONTA_SAIDA?'selected':''}>${esc(c.rot)}</option>`).join('')}</select><span class="small muted">Cada pagamento marcado abaixo sai do Fluxo de Caixa e do saldo dessa conta. Troque a conta antes de marcar outro pagamento, se for de outro banco.</span></div></div>`;
+}
+document.addEventListener('change',e=>{ const t=e.target; if(!t||t.id!=='contaSaida') return; CONTA_SAIDA=t.value; try{ localStorage.setItem('financeiro_conta_saida',CONTA_SAIDA); }catch(er){} t.style.borderColor=''; render(); });
 function lancarBaixa(item,{valor,data,tipo,desc,obraId,colaboradorId,origem,empresaId,contaId,ret}){
   valor=r2(valor);
   if(!(valor>0)) return null;                                   // nunca lança valor zero ou negativo
@@ -1338,7 +1351,7 @@ function lancarBaixa(item,{valor,data,tipo,desc,obraId,colaboradorId,origem,empr
   const movId=novoId('m');
   const mv={id:movId,data,desc,tipo,valor,obraId:obraId||'',colaboradorId:colaboradorId||'',origem,criadoPor:quemFez(),criadoEm:new Date().toISOString()};
   if(!obraId && empresaId) mv.empresaId=empresaId;
-  if(contaId) mv.contaId=contaId;
+  if(contaId) mv.contaId=contaId; else if(tipo==='saida' && CONTA_SAIDA && acharConta(CONTA_SAIDA)) mv.contaId=CONTA_SAIDA;
   DATA.caixa.push(mv);                                          // baixa e caixa nascem juntas e são gravadas no mesmo lote (transação)
   item.baixas=item.baixas||[];
   item.baixas.push(Object.assign({id:novoId('b'),data,valor,movId,por:quemFez()},ret>0.004?{ret:r2(ret)}:{}));
@@ -1680,8 +1693,8 @@ function mainView(){
     else if(TAB==='obras') body=obrasView();
     else if(TAB==='resumo') body=resumoView();
     else if(TAB==='incc') body=inccView();
-    else if(TAB==='contas') body=contasView();
-    else if(TAB==='pagmes') body=pagMesView();
+    else if(TAB==='contas') body=contaSaidaBar()+contasView();
+    else if(TAB==='pagmes') body=contaSaidaBar()+pagMesView();
     else if(TAB==='fixas') body=fixasView();
     else if(TAB==='caixa') body=caixaView();
     else if(TAB==='saldos') body=saldosView();
@@ -1729,6 +1742,7 @@ function attachBaixas(){
   document.querySelectorAll('.dateBr').forEach(i=>i.oninput=()=>maskDateBr(i));
   document.querySelectorAll('.bxAdd').forEach(btn=>btn.onclick=()=>{
     const k=btn.dataset.k, r=resolverBaixa(k,btn.dataset.a,btn.dataset.b,btn.dataset.c); if(!r) return;
+    if(k!=='etapa'&&!exigirContaSaida()) return;
     const box=btn.closest('.bxbox');
     const iso=brToIso(box.querySelector('.bxData').value);
     if(!iso){ box.querySelector('.bxData').style.borderColor='var(--bad)'; return; }
@@ -4527,6 +4541,7 @@ function attachMain(){
     document.querySelector('.mesHoje').onclick=()=>{ FILTER_CONTAS_MES=hojeISO().slice(0,7); render(); };
     document.querySelector('.mesTodos').onclick=()=>{ FILTER_CONTAS_MES=''; render(); };
     document.querySelectorAll('.fixaPago').forEach(cb=>cb.onchange=e=>{
+      if(e.target.checked&&!exigirContaSaida()){ e.target.checked=false; return; }
       const f=(DATA.despesasFixas||[]).find(x=>x.id===cb.dataset.f); if(!f) return; const ym=cb.dataset.m; const mo=fixaMesObj(f,ym);
       if(e.target.checked){
         const val=fixaValorMes(f,ym), saldo=Math.max(0,val-baixaTotal(mo)); if(saldo<=0.004) return; if(!temValor(mo.valor)) mo.valor=val;
@@ -4536,6 +4551,7 @@ function attachMain(){
       save(DATA); render();
     });
     document.querySelectorAll('.dobPago').forEach(cb=>cb.onchange=e=>{
+      if(e.target.checked&&!exigirContaSaida()){ e.target.checked=false; return; }
       const o=DATA.obras.find(x=>x.id===cb.dataset.o); const d=o&&(o.despesasObra||[]).find(x=>x.id===cb.dataset.d); if(!d) return;
       if(e.target.checked){
         const saldo=Math.max(0,despObraValor(o,d)-baixaTotal(d)); if(saldo<=0.004) return;
@@ -4549,12 +4565,14 @@ function attachMain(){
     });
     document.querySelectorAll('.mmVal').forEach(i=>i.oninput=()=>{ MM_DIGITADO[i.dataset.u+'|'+i.dataset.m]=i.value; });
     document.querySelectorAll('.mmReg').forEach(b=>b.onclick=()=>{
-      const bx=b.closest('.bxbox'); const v=parseBRL(bx.querySelector('.mmVal').value), iso=brToIso(bx.querySelector('.mmData').value); if(!(v>0)||!iso){ bx.style.outline='1px solid var(--bad)'; return; }
+      if(!exigirContaSaida()) return;
+    const bx=b.closest('.bxbox'); const v=parseBRL(bx.querySelector('.mmVal').value), iso=brToIso(bx.querySelector('.mmData').value); if(!(v>0)||!iso){ bx.style.outline='1px solid var(--bad)'; return; }
       const u=DATA.colaboradores.find(x=>x.id===b.dataset.u); if(!u) return; u.pagoMes=u.pagoMes||{}; u.pagoMes[b.dataset.m]=v;
       if(registrarPagoMes(u.id,b.dataset.m,iso,'')){ delete MM_DIGITADO[u.id+'|'+b.dataset.m]; save(DATA); } else { alert('Não foi possível registrar: este colaborador não tem parcela mensal a pagar em '+b.dataset.m.slice(5)+'/'+b.dataset.m.slice(0,4)+' (as etapas dele são por entrega e já estão pagas). Para pagar etapas, use a aba da obra.'); } if(u.pagoMes&&!(u.pagoRegistro&&u.pagoRegistro[b.dataset.m])){ delete u.pagoMes[b.dataset.m]; if(!Object.keys(u.pagoMes).length) delete u.pagoMes; } setTimeout(render,0);
     });
     document.querySelectorAll('.mmDesf').forEach(b=>b.onclick=()=>{ const cu=DATA.colaboradores.find(x=>x.id===b.dataset.u); const vr=cu&&cu.pagoRegistro&&cu.pagoRegistro[b.dataset.m]&&cu.pagoRegistro[b.dataset.m].valor; if(desfazerPagoMes(b.dataset.u,b.dataset.m)){ if(cu&&cu.pagoMes&&cu.pagoMes[b.dataset.m]===vr){ delete cu.pagoMes[b.dataset.m]; if(!Object.keys(cu.pagoMes).length) delete cu.pagoMes; } save(DATA); } setTimeout(render,0); });
     document.querySelectorAll('.eqPago').forEach(cb=>cb.onchange=e=>{
+      if(e.target.checked&&!exigirContaSaida()){ e.target.checked=false; return; }
       const obra=DATA.obras.find(o=>o.id===cb.dataset.o); const m=obra&&(obra.equipe||[])[cb.dataset.mi]; const it=m&&m.etapas[cb.dataset.ei]; if(!it) return;
       if(e.target.checked){
         if(!it.aprovado) return;
@@ -4574,6 +4592,7 @@ function attachMain(){
         logAcao((marcar?'Tarefa extra paga: ':'Pagamento de tarefa extra desfeito: ')+colabNome(x.colaborador_id)+' — '+x.descricao); delete SB.xtra[x.colaborador_id]; await xtraPendCarregar(true); render(); }
       catch(err){ alert('Não foi possível salvar: '+err.message); cb.disabled=false; cb.checked=!marcar; } });
     document.querySelectorAll('.contaPago').forEach(cb=>cb.onchange=e=>{
+      if(e.target.checked&&!exigirContaSaida()){ e.target.checked=false; return; }
       const c=(DATA.contas||[]).find(x=>x.id===cb.dataset.id); if(!c) return;
       if(e.target.checked){
         const saldo=Math.max(0,(c.valor||0)-baixaTotal(c)); if(saldo<=0.004) return;
