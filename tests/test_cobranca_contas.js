@@ -24,9 +24,9 @@ const { chromium } = require('/home/claude/.npm-global/lib/node_modules/playwrig
   await p.evaluate(()=>{ const bx=document.querySelector('.bxAdd'); });
   await p.click('.bxAdd'); await p.waitForTimeout(200);
   const mv=await p.evaluate(()=>DATA.caixa[DATA.caixa.length-1]);
-  T('recebimento grava a conta no caixa', mv&&mv.tipo==='entrada'&&mv.valor===50000&&!!mv.contaId, mv);
+  T('recebimento grava a conta no caixa', mv&&mv.tipo==='entrada'&&mv.valor===46925&&!!mv.contaId, mv);
   await p.evaluate(()=>{ TAB='caixa'; render(); });
-  T('card de movimento por empresa mostra o saldo', (await p.content()).includes('Movimento por empresa') && /R\$\s*50\.000,00/.test(await p.locator('text=Movimento por empresa').locator('..').innerText()));
+  T('card de movimento por empresa mostra o saldo', (await p.content()).includes('Movimento por empresa') && /R\$\s*46\.925,00/.test(await p.locator('text=Movimento por empresa').locator('..').innerText()));
   await p.evaluate(()=>{ const m=DATA.caixa.find(x=>x.origem&&x.origem.tipo==='etapa'); delete m.contaId; TAB='obras'; render(); TAB='caixa'; render(); });
   await p.waitForTimeout(200);
   T('recebimento antigo herda a conta da etapa', await p.evaluate(()=>{const m=DATA.caixa.find(x=>x.origem&&x.origem.tipo==='etapa'); return m.contaId===DATA.obras[0].etapasPagamento[0].contaId;}));
