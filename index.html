@@ -3467,6 +3467,16 @@ function contasView(){
       <p class="small" style="margin-top:8px;">Marcar “Pago” lança a saída no caixa com a data de hoje. Contas vencidas e não pagas de meses anteriores aparecem na lista como “atrasada”. Vencido total em aberto: <b class="${vencidoTotal>0?'neg':''}">${fmt(vencidoTotal)}</b>.</p>
     </div>
     <div class="aviso" style="justify-content:space-between;"><span>➕ Despesas (ART, lista de materiais e outras) são cadastradas <b>dentro de cada obra</b>, em “Despesas da obra”, e aparecem aqui automaticamente para pagamento.</span><button class="btn secondary goObras">Ir para Obras</button></div>
+    <div class="card"><h2>Nova conta a pagar (avulsa)</h2>
+      <div class="row-flex" style="gap:8px;flex-wrap:wrap;">
+        <input type="text" id="ncDesc" placeholder="Descrição (ex: Contrato antigo — fornecedor X)" style="min-width:260px;">
+        <span class="small">R$</span><input type="text" inputmode="decimal" id="ncValor" class="val-input" placeholder="0,00">
+        <span class="small">vence em</span><input type="text" inputmode="numeric" id="ncVenc" class="dateBr" placeholder="dd/mm/aaaa" maxlength="10" style="width:105px;">
+        <select id="ncEmp"><option value="">— empresa —</option>${(DATA.minhasEmpresas||[]).map(e=>`<option value="${esc(e.id)}" ${FILTER_EMPRESA===e.id?'selected':''}>${esc(e.nome)}</option>`).join('')}</select>
+        <select id="ncObra" title="Obra (opcional)"><option value="">— sem obra —</option>${obraOptions('')}</select>
+        <input type="text" id="ncCat" placeholder="Categoria (opcional)" style="width:150px;">
+        <button class="btn" id="ncAdd">Adicionar</button></div>
+      <p class="small">Serve para saídas que não estão nas obras do app (contratos antigos, fornecedores etc.). Ela entra na lista do mês do vencimento e no “a pagar” do Dashboard. Ao pagar, escolha no topo a conta de onde sai e marque “Pago”.</p></div>
     <div class="card">
       <h2>Equipe — aprovado a pagar</h2>
       <div class="grid3">
@@ -4531,6 +4541,12 @@ function attachMain(){
     };
   }
   if(TAB==='contas' && SESSION.role==='admin'){
+    const ncAdd=document.getElementById('ncAdd'); if(ncAdd) ncAdd.onclick=()=>{
+      const desc=document.getElementById('ncDesc').value.trim(), valor=parseBRL(document.getElementById('ncValor').value), venc=brToIso(document.getElementById('ncVenc').value), emp=document.getElementById('ncEmp').value, obra=document.getElementById('ncObra').value, cat=document.getElementById('ncCat').value.trim();
+      let ok=true; const bad=id=>{ document.getElementById(id).style.borderColor='var(--bad)'; ok=false; };
+      if(!desc) bad('ncDesc'); if(!(valor>0)) bad('ncValor'); if(!venc) bad('ncVenc'); if(!emp&&!obra) bad('ncEmp'); if(!ok) return;
+      DATA.contas=DATA.contas||[]; DATA.contas.push({id:novoId('ct'),desc,valor:Math.round(valor*100)/100,vencimento:venc,empresaId:emp,obraId:obra,categoria:cat,baixas:[],criadoEm:new Date().toISOString()});
+      logAcao('Conta a pagar criada: '+desc+' ('+fmt(valor)+')'); FILTER_CONTAS_MES=venc.slice(0,7); save(DATA); render(); };
     const go=document.querySelector('.goObras'); if(go) go.onclick=()=>{TAB='obras';render();};
     document.querySelectorAll('.delconta').forEach(b=>b.onclick=()=>{
       const c=(DATA.contas||[]).find(x=>x.id===b.dataset.id); if(!c||(c.baixas||[]).length) return;
