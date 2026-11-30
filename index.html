@@ -2519,7 +2519,7 @@ function dashEmpresasCard(){
 function dashKpisTopo(){
   const ind=indicadoresFinanceiros();
   const k=(t,v,c)=>`<div class="kpi ${c||''}"><div class="k">${t}</div><div class="v">${fmt(v)}</div></div>`;
-  return `<div class="kpis" style="margin-bottom:12px;">${k('A receber (NF emitida)',ind.aReceber)}${k('Vencido a receber',ind.vencidoReceber,ind.vencidoReceber>0?'bad':'ok')}${k('Recebido no mês',ind.recebidoMes,'ok')}${k(ind.temContas?'Saldo em contas':'Saldo em caixa',ind.saldoCaixa,ind.saldoCaixa>=0?'ok':'bad')}</div>`;
+  return `<div class="kpis" style="margin-bottom:12px;">${k('A receber (NF emitida)',ind.aReceber)}${k('Vencido a receber',ind.vencidoReceber,ind.vencidoReceber>0?'bad':'ok')}${k('Recebido no mês',ind.recebidoMes,'ok')}${ind.temContas&&ind.limiteContas>0.004?`<div class="kpi ${ind.saldoCaixa+ind.limiteContas>=0?'ok':'bad'}"><div class="k">Saldo em contas (com limite)</div><div class="v">${fmt(ind.saldoCaixa+ind.limiteContas)}</div><div class="small muted">sem limite: ${fmt(ind.saldoCaixa)} · limite ${fmt(ind.limiteContas)}</div></div>`:k(ind.temContas?'Saldo em contas':'Saldo em caixa',ind.saldoCaixa,ind.saldoCaixa>=0?'ok':'bad')}</div>`;
 }
 function dashboardView(){
   const obrasTodas=obrasVisiveis();
@@ -2564,7 +2564,7 @@ function dashboardView(){
   <div class="card">
     <h2>Caixa e cobranças — hoje</h2>
     <div class="grid3">
-      <div><span class="small">${ind.temContas?'Saldo em contas':'Saldo em caixa'}</span><br><b class="${ind.saldoCaixa>=0?'pos':'neg'}">${fmt(ind.saldoCaixa)}</b>${ind.limiteContas>0.004?`<div class="small muted">com limite: ${fmt(ind.saldoCaixa+ind.limiteContas)}</div>`:''}</div>
+      <div><span class="small">${ind.temContas?(ind.limiteContas>0.004?'Saldo em contas (com limite)':'Saldo em contas'):'Saldo em caixa'}</span><br><b class="${ind.saldoCaixa+ind.limiteContas>=0?'pos':'neg'}">${fmt(ind.saldoCaixa+ind.limiteContas)}</b>${ind.limiteContas>0.004?`<div class="small muted">sem limite: ${fmt(ind.saldoCaixa)} · limite ${fmt(ind.limiteContas)}</div>`:''}</div>
       <div><span class="small">Recebido no mês</span><br><b class="pos">${fmt(ind.recebidoMes)}</b></div>
       <div><span class="small">Pago no mês</span><br><b>${fmt(ind.pagoMes)}</b></div>
     </div>
