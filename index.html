@@ -2519,7 +2519,7 @@ function dashEmpresasCard(){
 function dashKpisTopo(){
   const ind=indicadoresFinanceiros();
   const k=(t,v,c)=>`<div class="kpi ${c||''}"><div class="k">${t}</div><div class="v">${fmt(v)}</div></div>`;
-  return `<div class="kpis" style="margin-bottom:12px;">${k('A receber (NF emitida)',ind.aReceber)}${k('Vencido a receber',ind.vencidoReceber,ind.vencidoReceber>0?'bad':'ok')}${k('Recebido no mês',ind.recebidoMes,'ok')}${k('Saldo em caixa',ind.saldoCaixa,ind.saldoCaixa>=0?'ok':'bad')}</div>`;
+  return `<div class="kpis" style="margin-bottom:12px;">${k('A receber (NF emitida)',ind.aReceber)}${k('Vencido a receber',ind.vencidoReceber,ind.vencidoReceber>0?'bad':'ok')}${k('Recebido no mês',ind.recebidoMes,'ok')}${k(ind.temContas?'Saldo em contas':'Saldo em caixa',ind.saldoCaixa,ind.saldoCaixa>=0?'ok':'bad')}</div>`;
 }
 function dashboardView(){
   const obrasTodas=obrasVisiveis();
