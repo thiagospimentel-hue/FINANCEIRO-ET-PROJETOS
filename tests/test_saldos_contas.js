@@ -46,5 +46,8 @@ const {chromium}=require('/home/claude/.npm-global/lib/node_modules/playwright')
     const c1=DATA.minhasEmpresas[0].contas[0], c2=DATA.minhasEmpresas[0].contas[1], c3=DATA.minhasEmpresas[1].contas[0]; c1.saldoReal=1000; c1.saldoRealData='2026-11-10'; c1.saldoInicial=0; c1.limite=200; c2.saldoReal=300; c2.saldoRealData='2026-11-10'; c3.saldoReal=500; c3.saldoRealData='2026-11-10'; c3.limite=500; delete c3.saldoInicial;
     const i=indicadoresFinanceiros(); return {saldo:i.saldoCaixa,lim:i.limiteContas}; });
   T('dashboard: saldo em contas = saldo real + movimentos após a data (1000+100 + 300 + 500-40)', r5.saldo===1860&&r5.lim===700, r5);
+  const r6=await p.evaluate(()=>{ DATA.caixa=[{id:'f1',tipo:'entrada',valor:300,contaId:'c1',data:'2026-12-20'}]; const c=DATA.minhasEmpresas[0].contas[0]; c.saldoReal=1000; c.saldoRealData='2026-11-10'; c.saldoInicial=0;
+    const a=saldosPorConta().emps[0].cs[0].atual; DATA.caixa.push({id:'f2',tipo:'saida',valor:300,contaId:'c1',data:'2026-11-30',estornoDe:'f1'}); const b2=saldosPorConta().emps[0].cs[0].atual; return {a,b2}; });
+  T('estorno de lançamento futuro desfaz o efeito no saldo', r6.a===1300&&r6.b2===1000, r6);
   console.log(ok+' ok, '+f+' falhas'); await b.close(); process.exit(f?1:0);
 })();

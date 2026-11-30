@@ -1441,14 +1441,15 @@ function rotularTabelas(){
     t.classList.add('stack'); }); }catch(e){}
 }
 function saldosPorConta(){
-  const hoje=hojeISO(); const emps=[]; let semN=0,semS=0;
+  const hoje=hojeISO(); const emps=[]; let semN=0,semS=0; const porId={}; (DATA.caixa||[]).forEach(m=>{ porId[m.id]=m; });
   const nfC={}, nfSem={n:0,v:0};   // NFs emitidas com saldo a receber (líquido de retenção), por conta de recebimento
   (DATA.obras||[]).forEach(o=>(o.etapasPagamento||[]).forEach(e=>{ if(!(e.nfNumero||e.nfData)) return; const sd=Math.max(0,r2(valorEtapaContrato(o,e)-baixaTotal(e))); if(sd<0.005) return; const liq=liqFonte(sd);
     if(e.contaId&&acharConta(e.contaId)){ const x=nfC[e.contaId]=nfC[e.contaId]||{n:0,v:0}; x.n++; x.v=r2(x.v+liq); } else { nfSem.n++; nfSem.v=r2(nfSem.v+liq); } }));
   (DATA.caixa||[]).forEach(m=>{ if(!(m.contaId&&acharConta(m.contaId))){ semN++; semS+=(m.tipo==='entrada'?1:-1)*(+m.valor||0); } });
   (DATA.minhasEmpresas||[]).forEach(e=>{ const cs=(e.contas||[]).map(c=>{
     const ini=+c.saldoInicial||0; let ate=0,apos=0,tot=0; const dt=c.saldoRealData||'';
-    (DATA.caixa||[]).forEach(m=>{ if(m.contaId!==c.id) return; const v=(m.tipo==='entrada'?1:-1)*(+m.valor||0); tot+=v; if(dt && (m.data||'')>dt) apos+=v; else ate+=v; });
+    (DATA.caixa||[]).forEach(m=>{ if(m.contaId!==c.id) return; const v=(m.tipo==='entrada'?1:-1)*(+m.valor||0); tot+=v; const og=m.estornoDe&&porId[m.estornoDe], dm=(og&&og.data)||m.data||'';   // estorno conta na mesma data do lançamento que ele desfaz
+      if(dt && dm>dt) apos+=v; else ate+=v; });
     const temReal=c.saldoReal!==undefined&&c.saldoReal!==null&&c.saldoReal!=='';
     const real=temReal?+c.saldoReal:null, lim=+c.limite||0, r2=x=>Math.round(x*100)/100;
     const caixaAte=r2(ini+(dt?ate:tot));
