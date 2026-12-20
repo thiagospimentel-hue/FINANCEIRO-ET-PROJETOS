@@ -2534,7 +2534,7 @@ function dashEmpresasCard(){
 function dashKpisTopo(){
   const ind=indicadoresFinanceiros();
   const k=(t,v,c)=>`<div class="kpi ${c||''}"><div class="k">${t}</div><div class="v">${fmt(v)}</div></div>`;
-  return `<div class="kpis" style="margin-bottom:12px;">${k('A receber (NF emitida)',ind.aReceber)}${k('Vencido a receber',ind.vencidoReceber,ind.vencidoReceber>0?'bad':'ok')}${k('Recebido no mês',ind.recebidoMes,'ok')}${ind.temContas&&ind.limiteContas>0.004?`<div class="kpi ${ind.saldoCaixa+ind.limiteContas>=0?'ok':'bad'}"><div class="k">Saldo em contas (com limite)</div><div class="v">${fmt(ind.saldoCaixa+ind.limiteContas)}</div><div class="small muted">sem limite: ${fmt(ind.saldoCaixa)} · limite ${fmt(ind.limiteContas)}</div></div>`:k(ind.temContas?'Saldo em contas':'Saldo em caixa',ind.saldoCaixa,ind.saldoCaixa>=0?'ok':'bad')}</div>`;
+  return `<div class="kpis" style="margin-bottom:12px;">${k('A receber (NF emitida)',ind.aReceber)}${k('Recebido no mês',ind.recebidoMes,'ok')}${ind.temContas&&ind.limiteContas>0.004?`<div class="kpi ${ind.saldoCaixa+ind.limiteContas>=0?'ok':'bad'}"><div class="k">Saldo em contas (com limite)</div><div class="v">${fmt(ind.saldoCaixa+ind.limiteContas)}</div><div class="small muted">sem limite: ${fmt(ind.saldoCaixa)} · limite ${fmt(ind.limiteContas)}</div></div>`:k(ind.temContas?'Saldo em contas':'Saldo em caixa',ind.saldoCaixa,ind.saldoCaixa>=0?'ok':'bad')}</div>`;
 }
 function dashboardView(){
   const obrasTodas=obrasVisiveis();
@@ -3615,6 +3615,11 @@ function disciplinasColabObra(obra,uid){
   if(geral||!nomes.length) return 'Todas as disciplinas da obra';
   return nomes.join(', ');
 }
+// Nome(s) da(s) disciplina(s) de uma linha da equipe (vazio = coordenação sobre o total da obra)
+function discDaEquipe(obra,m){
+  const n=[]; (m.baseIds||[]).forEach(id=>{ const sv=(obra.servicos||[]).find(x=>x.id===id); const t=sv?tipoNome(sv.tipoId):''; if(t&&!n.includes(t)) n.push(t); });
+  return n.join(' + ');
+}
 function fichaDe(uid){
   // Ficha do colaborador: lista fechada de campos (o banco só devolve estes campos ao colaborador).
   const c=(DATA.colaboradores||[]).find(x=>x.id===uid)||{};
@@ -3626,7 +3631,7 @@ function fichaDe(uid){
     if(!e||!e.pagarEm||!(((e.mensal&&(m.modelo==='media'||m.modelo==='unico'))||e.unico))||e.retencao) return null; const r=confR[e.pagarEm.slice(0,7)]; return r?{r,v:valorEquipeEtapa(o,m,e)}:null; });
   const linhasAj=pg.linhas.map((l,i)=>{ const d=dadosAj[i]; if(!d) return l; const pago=r2(d.r.pago*d.v/d.r.dev); const sit=pago>=l.val-0.005&&l.val>0?'pago':(pago>0.005?'parcial':'aprovado');
     return {...l,pago,saldo:l.aprovado?Math.max(0,r2(l.val-pago)):0,sit:l.aprovado?sit:l.sit,baixas:pago>0.004?[{id:'conf'+d.r.ym,data:((c.pagoRegistro||{})[d.r.ym]||{}).data||'',valor:pago}]:[]}; });
-  return {colaborador:{id:uid,nome:c.nome||'',cargo:c.cargo||''},linhas:linhasAj.map(l=>({obraId:l.obraId,obra:l.obra,disciplinas:(()=>{ const ob=DATA.obras.find(x=>x.id===l.obraId); return ob?disciplinasColabObra(ob,uid):''; })(),tipo:l.tipo,equipeIdx:l.equipeIdx,etapaIdx:l.etapaIdx,despId:l.despId||null,papel:l.papel,p:l.p,val:l.val,pago:l.pago,saldo:l.saldo,sit:l.sit,concluido:l.concluido,aprovado:l.aprovado,pagarEm:l.pagarEm,data:l.data,mesAno:l.mesAno,baixas:(l.baixas||[]).map(b=>({id:b.id,data:b.data,valor:b.valor}))})),conferencia:confMensalColab(uid).map(r=>({ym:r.ym,dev:r2(r.dev),pago:r2(r.pago),dif:r2(r.dif),acum:r2(r.acum),pagoEm:(((c.pagoRegistro||{})[r.ym])||{}).data||''}))};
+  return {colaborador:{id:uid,nome:c.nome||'',cargo:c.cargo||''},linhas:linhasAj.map(l=>({obraId:l.obraId,obra:l.obra,disciplinas:(()=>{ const ob=DATA.obras.find(x=>x.id===l.obraId); return ob?disciplinasColabObra(ob,uid):''; })(),tipo:l.tipo,equipeIdx:l.equipeIdx,etapaIdx:l.etapaIdx,despId:l.despId||null,papel:l.papel,disc:l.disc||'',etapa:l.etapa||'',papelNome:l.papelNome||'',p:l.p,val:l.val,pago:l.pago,saldo:l.saldo,sit:l.sit,concluido:l.concluido,aprovado:l.aprovado,pagarEm:l.pagarEm,data:l.data,mesAno:l.mesAno,baixas:(l.baixas||[]).map(b=>({id:b.id,data:b.data,valor:b.valor}))})),conferencia:confMensalColab(uid).map(r=>({ym:r.ym,dev:r2(r.dev),pago:r2(r.pago),dif:r2(r.dif),acum:r2(r.acum),pagoEm:(((c.pagoRegistro||{})[r.ym])||{}).data||''}))};
 }
 function pagamentosDoColaborador(uid,todasAsObras){
   if(SB.on && SESSION.role==='colab'){
@@ -3643,7 +3648,7 @@ function pagamentosDoColaborador(uid,todasAsObras){
         if(!e.pct) return;
         const val=valorEquipeEtapa(obra,m,e), pg=baixaTotal(e), sit=equipeSituacao(e,val);
         total+=val; if(e.aprovado) aprovado+=val; pago+=pg;
-        linhas.push({obraId:obra.id,empresaId:obra.empresaId||'',obra:obra.nomeObra,equipeIdx:mi,etapaIdx:ei,tipo:'equipe_etapa',papel:(m.papel||'Equipe')+' — '+e.nome,p:e.pct,val,pago:pg,saldo:e.aprovado?Math.max(0,val-pg):0,sit,concluido:eqConcluida(e),aprovado:!!e.aprovado,auto:!!e.auto,mensal:!!e.mensal&&!e.retencao,baixas:e.baixas||[],pagarEm:e.pagarEm||'',data:e.data||'',mesAno:e.aprovado?mesAnoLabel(e.data):''});
+        linhas.push({obraId:obra.id,empresaId:obra.empresaId||'',obra:obra.nomeObra,equipeIdx:mi,etapaIdx:ei,tipo:'equipe_etapa',papel:(m.papel||'Equipe')+' — '+e.nome,disc:discDaEquipe(obra,m),etapa:e.nome,papelNome:(m.papel||'Equipe'),p:e.pct,val,pago:pg,saldo:e.aprovado?Math.max(0,val-pg):0,sit,concluido:eqConcluida(e),aprovado:!!e.aprovado,auto:!!e.auto,mensal:!!e.mensal&&!e.retencao,baixas:e.baixas||[],pagarEm:e.pagarEm||'',data:e.data||'',mesAno:e.aprovado?mesAnoLabel(e.data):''});
       });
     });
   });
@@ -3876,17 +3881,29 @@ function colabPagamentosView(){
   const obraCards=Object.keys(porObra).map(oid=>{
     const ls=porObra[oid]; const nome=ls[0].obra||'';
     const tot=ls.reduce((a,l)=>a+l.val,0), pg=ls.reduce((a,l)=>a+l.pago,0);
-    const rows=ls.map(l=>{
+    const linhaHtml=l=>{
       const da=`data-obra="${esc(l.obraId)}" data-tipo="${esc(l.tipo)}" data-mi="${l.equipeIdx}" data-ei="${l.etapaIdx}"`;
       const acao=l.tipo==='despesa'?`<span class="concl lock on">Despesa lançada</span>`:l.aprovado?`<span class="concl lock on">✔ Entrega aprovada</span>`
         :`<label class="concl ${l.concluido?'on':''}"><input type="checkbox" class="minhaConclusao" ${da} ${l.concluido?'checked':''}> ${l.concluido?'Marcada como concluída':'Marcar como concluída'}</label>`;
+      const comDisc=l.tipo==='equipe_etapa'&&l.disc&&l.etapa;
+      const titulo=comDisc?esc(l.disc)+' — '+esc(l.etapa):esc(l.papel);
+      const sub=[(comDisc&&l.papelNome)?esc(l.papelNome):'',(l.data&&l.concluido)?'Concluída em '+isoToBr(l.data):''].filter(Boolean).join(' · ');
       return `<div class="etapa">
-        <div class="nome">${esc(l.papel)}<div class="sub">${l.data&&l.concluido?'Concluída em '+isoToBr(l.data):'—'}</div></div>
+        <div class="nome">${titulo}<div class="sub">${sub||'—'}</div></div>
         <div>${pct(l.p)}<div class="sub">da obra</div></div>
         <div><b>${fmt(l.val)}</b><div class="sub">${l.pago>0?'Recebido '+fmt(l.pago):'a receber '+(l.aprovado?fmt(l.saldo):'após aprovação')}</div></div>
         <div><span class="pill ${grupoSit(l.sit)}">${PILL[l.sit]||l.sit}</span></div>
         <div>${acao}</div></div>`;
-    }).join('');
+    };
+    // agrupa por disciplina (só quando a obra tem linhas com disciplina definida)
+    const temDisc=ls.some(l=>l.tipo==='equipe_etapa'&&l.disc&&l.etapa);
+    let rows;
+    if(!temDisc) rows=ls.map(linhaHtml).join('');
+    else {
+      const grupos=[]; ls.forEach(l=>{ const k=(l.tipo==='equipe_etapa'&&l.disc&&l.etapa)?l.disc:(l.tipo==='despesa'?'Despesas da obra':'Coordenação / geral'); let g=grupos.find(x=>x.k===k); if(!g){ g={k,itens:[]}; grupos.push(g); } g.itens.push(l); });
+      rows=grupos.map(g=>{ const gt=g.itens.reduce((a,l)=>a+l.val,0), gp=g.itens.reduce((a,l)=>a+l.pago,0);
+        return `<div class="small" style="padding:8px 16px;background:var(--bg2,rgba(127,127,127,.08));border-bottom:1px solid var(--border);display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;"><b>🛠️ ${esc(g.k)}</b><span>Contratado ${fmt(gt)} · Recebido <b class="pos">${fmt(gp)}</b></span></div>`+g.itens.map(linhaHtml).join(''); }).join('');
+    }
     const disc=(ls.find(l=>l.disciplinas)||{}).disciplinas||'';
     return `<div class="obracard"><div class="obrahead"><b>🏗️ ${esc(nome)}</b><span class="res">Contratado ${fmt(tot)} · Concluído a receber <b>${fmt(ls.reduce((a,l)=>a+(l.sit==='aguardando'?(+l.val||0):l.aprovado?(+l.saldo||0):0),0))}</b> · Recebido <b class="pos">${fmt(pg)}</b></span></div>${disc?`<div class="small" style="padding:8px 16px;border-bottom:1px solid var(--border);">🛠️ Sua disciplina nesta obra: <b>${esc(disc)}</b></div>`:''}${rows}</div>`;
   }).join('') || `<div class="obracard"><div class="vazio">${linhas.length?'Nenhuma etapa com este filtro.':'Você ainda não tem etapas atribuídas.'}</div></div>`;
@@ -3901,7 +3918,7 @@ function colabPagamentosView(){
     ${conf.map(r=>`<tr><td>${esc(r.ym.slice(5)+'/'+r.ym.slice(0,4))}${r.ym===hojeYm?' <span class="small">(mês atual)</span>':''}</td><td class="num">${fmt(r.dev)}</td><td class="num ${r.pago>0?'pos':''}">${fmt(r.pago)}</td><td class="num ${r.dif>0.005?'neg':r.dif<-0.005?'pos':''}">${fmt(r.dif)}</td><td class="num">${fmt(r.acum)}</td><td>${sitC(r.acum)}</td><td>${r.pagoEm?'<span class="pos">✔ '+isoToBr(r.pagoEm)+'</span>':'<span class="small">—</span>'}</td></tr>`).join('')}
     <tr><td><b>Total</b></td><td class="num"><b>${fmt(conf.reduce((a,r)=>a+r.dev,0))}</b></td><td class="num"><b>${fmt(conf.reduce((a,r)=>a+r.pago,0))}</b></td><td class="num"><b>${fmt(conf.reduce((a,r)=>a+r.dif,0))}</b></td><td></td><td>${sitC(conf.reduce((a,r)=>a+r.dif,0))}</td><td></td></tr></table></div></div>`:'';
   // pagamentos recebidos
-  const recebidos=[]; linhas.forEach(l=>{ if(FILTER_MEUS_OBRA && l.obraId!==FILTER_MEUS_OBRA) return; (l.baixas||[]).forEach(b=>recebidos.push({data:b.data||'',obra:l.obra,etapa:l.papel,valor:b.valor})); });
+  const recebidos=[]; linhas.forEach(l=>{ if(FILTER_MEUS_OBRA && l.obraId!==FILTER_MEUS_OBRA) return; (l.baixas||[]).forEach(b=>recebidos.push({data:b.data||'',obra:l.obra,etapa:(l.tipo==='equipe_etapa'&&l.disc&&l.etapa)?l.disc+' — '+l.etapa:l.papel,valor:b.valor})); });
   if(SB.on&&SESSION.role==='colab'&&!FILTER_MEUS_OBRA) ((SB.ficha&&SB.ficha.extras)||[]).forEach(x=>{ if(x.status==='aprovado'&&(+x.valorPago||0)>0) recebidos.push({data:x.dataPagto||x.data||'',obra:x.obra||'—',etapa:'Tarefa extra — '+x.descricao,valor:+x.valorPago}); });
   recebidos.sort((a,b)=>a.data<b.data?1:-1);
   const recRows=recebidos.map(r=>`<tr><td>${r.data?isoToBr(r.data):'—'}</td><td>${esc(r.obra)}</td><td>${esc(r.etapa)}</td><td class="num pos">${fmt(r.valor)}</td></tr>`).join('') || '<tr><td colspan="4" class="small">Nenhum pagamento recebido ainda.</td></tr>';
