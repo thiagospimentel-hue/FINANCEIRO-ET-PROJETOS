@@ -186,6 +186,23 @@ td.num{white-space:nowrap;}
 .concl:hover{border-color:var(--accent);} .concl.on{background:#dcfce7;border-color:#86efac;color:#166534;} .concl.lock{cursor:default;opacity:.85;}
 .concl input{width:16px;height:16px;margin:0;}
 .vazio{text-align:center;padding:36px 16px;color:var(--muted);font-size:13.5px;}
+/* Dashboard (apresentação) */
+.dHero{background:linear-gradient(135deg,#0f2742,#1d4e89);color:#fff;border-radius:14px;padding:18px 20px;margin-bottom:12px;display:grid;grid-template-columns:1.1fr 1.4fr;gap:18px;align-items:center;}
+.dHero .lb{font-size:12px;opacity:.8;text-transform:uppercase;letter-spacing:.04em;} .dHero .big{font-size:34px;font-weight:800;margin:4px 0 2px;word-break:break-word;} .dHero .sm{font-size:12px;opacity:.88;}
+.dTiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px;}
+.dTile{background:var(--panel);border:1px solid var(--border);border-left-width:5px;border-radius:12px;padding:12px 14px;cursor:pointer;color:var(--text);text-align:left;font:inherit;}
+.dTile .n{font-size:26px;font-weight:800;} .dTile .t{font-size:12px;color:var(--muted);} .dTile .v{font-size:13px;font-weight:600;margin-top:2px;color:var(--accent);}
+.dTile.red{border-left-color:#dc2626;} .dTile.or{border-left-color:#f59e0b;} .dTile.bl{border-left-color:#2563eb;} .dTile.gr{border-left-color:#16a34a;}
+.dGrid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+.dDot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;flex:none;}
+.dBar{height:10px;border-radius:6px;background:#cbd5e1;overflow:hidden;display:flex;min-width:120px;} .dBar i{display:block;height:100%;}
+.dObra{display:grid;grid-template-columns:1.6fr 1.6fr auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--border);cursor:pointer;}
+.dObra .nm{font-weight:600;} .dObra .cd{font-size:12px;color:var(--muted);}
+.dLeg{font-size:11px;color:var(--muted);display:flex;gap:12px;margin:6px 0;flex-wrap:wrap;} .dLeg b{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;}
+.dBdg{font-size:11px;padding:2px 8px;border-radius:10px;color:#fff;background:#dc2626;white-space:nowrap;} .dBdg.or{background:#f59e0b;}
+details.dMais>summary{cursor:pointer;padding:10px;border:1px dashed var(--border);border-radius:8px;color:var(--accent);font-weight:600;text-align:center;margin-top:10px;list-style:none;}
+details.dMais>summary::-webkit-details-marker{display:none;}
+@media(max-width:900px){.dHero{grid-template-columns:1fr;} .dTiles{grid-template-columns:1fr 1fr;} .dGrid2{grid-template-columns:1fr;} .dObra{grid-template-columns:1fr;gap:6px;}}
 @media(max-width:900px){.kpi{min-width:0;overflow:hidden;} .kpi .v{font-size:clamp(15px,4.6vw,22px);word-break:break-word;} .kpis{grid-template-columns:1fr 1fr;} .etapa{grid-template-columns:1fr 1fr;}}
 /* ===== Celular: só apresentação (sem alterar lógica) ===== */
 @media(max-width:600px){
@@ -2531,6 +2548,101 @@ function dashEmpresasCard(){
     return `<tr><td><b>${esc(emp.nome)}</b><div class="small">${n.size} obra(s)</div></td><td class="num">${fmt(contr)}</td><td class="num pos">${fmt(rec)}</td><td class="num">${fmt(aRec)}</td></tr>`; }).join('');
   return `<div class="card"><h2>Carteira por empresa</h2><div style="overflow-x:auto;"><table><tr><th>Empresa</th><th class="num">Contratado</th><th class="num">Recebido</th><th class="num">A receber</th></tr>${linhas}</table></div><p class="small" style="margin:8px 0 0;">Soma das etapas de pagamento das obras (sem canceladas).</p></div>`;
 }
+const MESES_ABR=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+// ===== Dashboard (somente apresentação): usa os mesmos números já calculados, sem alterar nenhum valor =====
+function movLiq(m){ const k=m.estornoDe?-1:1; return ((m.tipo==='entrada')===!m.estornoDe)?{e:k*m.valor,s:0}:{e:0,s:k*m.valor}; }
+function dashSaldoHero(ind){
+  const hoje=hojeISO(); const base=new Date(hoje+'T12:00:00');
+  const dias=[]; for(let i=30;i>=0;i--){ dias.push(new Date(base.getTime()-i*864e5).toISOString().slice(0,10)); }
+  const net={}; let e30=0,s30=0;
+  DATA.caixa.filter(movVisivel).forEach(m=>{ const d=m.data||''; if(d>dias[0]&&d<=hoje){ const x=movLiq(m); e30+=x.e; s30+=x.s; net[d]=(net[d]||0)+x.e-x.s; } });
+  const tot=ind.saldoCaixa+(ind.limiteContas>0.004?ind.limiteContas:0);
+  const serie=new Array(31); serie[30]=tot; for(let i=30;i>0;i--) serie[i-1]=serie[i]-(net[dias[i]]||0);
+  const mn=Math.min(...serie), mx=Math.max(...serie), rg=(mx-mn)||1;
+  const pts=serie.map((v,i)=>[i*12,80-((v-mn)/rg)*60]);
+  const linha=pts.map(a=>a[0].toFixed(0)+','+a[1].toFixed(1)).join(' ');
+  const grafico=`<svg viewBox="0 0 360 110" width="100%" height="110" role="img" aria-label="Saldo nos últimos 30 dias"><defs><linearGradient id="dgS" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#7fb3ff" stop-opacity=".55"/><stop offset="1" stop-color="#7fb3ff" stop-opacity="0"/></linearGradient></defs><path d="M${pts[0][0]},${pts[0][1].toFixed(1)} ${pts.slice(1).map(a=>'L'+a[0]+','+a[1].toFixed(1)).join(' ')} L360,110 L0,110Z" fill="url(#dgS)"/><polyline points="${linha}" fill="none" stroke="#bcd7ff" stroke-width="2.5"/><text x="0" y="106" fill="#fff" opacity=".7" font-size="9">há 30 dias</text><text x="322" y="106" fill="#fff" opacity=".7" font-size="9">hoje</text></svg>`;
+  const lim=ind.limiteContas>0.004;
+  return `<div class="dHero"><div><div class="lb">${ind.temContas?(lim?'Saldo em contas (com limite)':'Saldo em contas'):'Saldo em caixa'}</div>
+    <div class="big">${fmt(tot)}</div>
+    ${lim?`<div class="sm">sem limite: ${fmt(ind.saldoCaixa)} · limite ${fmt(ind.limiteContas)}</div>`:''}
+    <div class="sm" style="margin-top:8px;">▲ ${fmt(e30)} de entradas · ▼ ${fmt(s30)} de saídas nos últimos 30 dias</div>
+    <div class="sm" style="margin-top:4px;">A receber (NF emitida): <b>${fmt(ind.aReceber)}</b> · Recebido no mês: <b>${fmt(ind.recebidoMes)}</b></div></div>
+    <div>${grafico}</div></div>`;
+}
+function dashPendenciasLista(){
+  const obras=obrasVisiveis().filter(o=>(o.status||'andamento')!=='cancelada');
+  return {
+    semEquipe:obras.filter(o=>!(o.equipe||[]).length),
+    semCnpj:obras.filter(o=>!((o.cliente||{}).documento||'').trim()),
+    semCaixa:semCaixaLista()
+  };
+}
+function dashContadores(){
+  const et=dashEtapasAtivas(); const hoje=hojeISO(); const lim=new Date(Date.now()+7*864e5).toISOString().slice(0,10);
+  const aberta=e=>!e.pago&&e.saldo>0.005;
+  const nVenc=et.filter(e=>aberta(e)&&e.vencimento&&e.vencimento<hoje).length;
+  const nProx=et.filter(e=>aberta(e)&&e.vencimento&&e.vencimento>=hoje&&e.vencimento<=lim).length;
+  const nEmit=et.filter(e=>aberta(e)&&e.status==='pronto'&&!e.nfNumero&&!e.nfData).length;
+  const pl=dashPendenciasLista(); const nPend=pl.semEquipe.length+pl.semCnpj.length+pl.semCaixa.length;
+  const t=(cls,n,rot,alvo)=>`<button class="dTile ${cls} dGoto" data-a="${alvo}"><div class="n">${n}</div><div class="t">${rot}</div><div class="v">ver lista →</div></button>`;
+  return `<div class="dTiles">${t('red',nVenc,'🔴 NFs vencidas','dashAcoes')}${t('or',nProx,'🟠 vencem em 7 dias','dashAcoes')}${t('bl',nEmit,'🧾 a emitir NF','dashAcoes')}${t('gr',nPend,'📌 pendências de cadastro','dashPend')}</div>`;
+}
+function dashPendenciasCard(){
+  const pl=dashPendenciasLista(); const n=pl.semEquipe.length+pl.semCnpj.length+pl.semCaixa.length; if(!n) return '<div id="dashPend"></div>';
+  const lin=o=>`<div class="dashObraLin" data-o="${esc(o.id)}" style="padding:6px 0;border-bottom:1px solid var(--border);cursor:pointer;"><b>${esc(o.nomeObra)}</b> <span class="small">${esc(o.codigo||'')}</span></div>`;
+  const grp=(tit,arr)=>arr.length?`<div style="margin-top:10px;"><div style="font-weight:700;">${tit} (${arr.length})</div>${arr.slice(0,12).map(lin).join('')}${arr.length>12?`<div class="small" style="padding-top:6px;">+ ${arr.length-12} outras</div>`:''}</div>`:'';
+  const sc=pl.semCaixa.length?`<div style="margin-top:10px;"><div style="font-weight:700;">Recebimentos/pagamentos sem lançamento no caixa (${pl.semCaixa.length})</div><p class="small" style="margin:4px 0 0;">Registrados antes da integração com o caixa. Vincule cada um ao lançamento real na aba Fluxo de Caixa (conferência).</p></div>`:'';
+  return `<details class="card" id="dashPend"><summary style="cursor:pointer;font-weight:700;">📌 Pendências de cadastro (${n}) — o que falta completar</summary>
+    ${grp('Obras sem equipe cadastrada',pl.semEquipe)}${grp('Obras sem CNPJ do cliente',pl.semCnpj)}${sc}
+    <p class="small" style="margin:8px 0 0;">Toque numa obra para abri-la e completar o cadastro.</p></details>`;
+}
+function dashEntradasSaidasCard(){
+  const mes0=hojeISO().slice(0,7); const meses=[]; for(let i=5;i>=0;i--) meses.push(mesDeslocar(mes0,-i));
+  const d=meses.map(m=>({m,e:0,s:0}));
+  DATA.caixa.filter(movVisivel).forEach(m=>{ const k=(m.data||'').slice(0,7); const x=d.find(y=>y.m===k); if(!x) return; const l=movLiq(m); x.e+=l.e; x.s+=l.s; });
+  const mx=Math.max(1,...d.map(x=>Math.max(x.e,x.s))); const alt=v=>Math.max(1,Math.round(v/mx*110));
+  const kfmt=v=>v>=1000?(Math.round(v/100)/10).toString().replace('.',',')+'k':String(Math.round(v));
+  const barras=d.map((x,i)=>{ const x0=42+i*62; return `<rect x="${x0}" y="${150-alt(x.e)}" width="22" height="${alt(x.e)}" fill="#16a34a" rx="3"><title>Entradas ${esc(fmt(x.e))}</title></rect><rect x="${x0+24}" y="${150-alt(x.s)}" width="22" height="${alt(x.s)}" fill="#dc2626" rx="3"><title>Saídas ${esc(fmt(x.s))}</title></rect><text x="${x0+8}" y="168">${MESES_ABR[+x.m.slice(5)-1]}</text>`; }).join('');
+  return `<div class="card"><h2>Entradas × saídas — últimos 6 meses</h2>
+    <svg viewBox="0 0 420 180" width="100%" role="img" aria-label="Entradas e saídas por mês"><g font-size="10" fill="#6b7280"><line x1="30" y1="150" x2="410" y2="150" stroke="#e3e5e9"/><text x="0" y="154">0</text><text x="0" y="40">${kfmt(mx)}</text><line x1="30" y1="40" x2="410" y2="40" stroke="#eee"/>${barras}
+    <rect x="262" y="2" width="8" height="8" fill="#16a34a"/><text x="274" y="10">Entradas</text><rect x="332" y="2" width="8" height="8" fill="#dc2626"/><text x="344" y="10">Saídas</text></g></svg></div>`;
+}
+function dashPrevisaoCard(ind){
+  const mes0=hojeISO().slice(0,7); const meses=[0,1,2].map(i=>mesDeslocar(mes0,i));
+  const atrasE=Object.keys(ind.entradasPrev).filter(k=>k!=='sem'&&k<mes0).reduce((a,k)=>a+ind.entradasPrev[k],0);
+  const atrasS=Object.keys(ind.saidasPrev).filter(k=>k!=='sem'&&k<mes0).reduce((a,k)=>a+ind.saidasPrev[k],0);
+  let acum=ind.saldoCaixa+atrasE-atrasS; const pts=[];
+  meses.forEach((k,i)=>{ acum+=(ind.entradasPrev[k]||0)-(ind.saidasPrev[k]||0); pts.push({k,v:acum}); });
+  const vals=[ind.saldoCaixa,...pts.map(p=>p.v),0]; const mn=Math.min(...vals), mx=Math.max(...vals), rg=(mx-mn)||1;
+  const y=v=>150-((v-mn)/rg)*110; const xs=[40,150,260,370];
+  const todos=[{k:'hoje',v:ind.saldoCaixa},...pts];
+  const linha=todos.map((p,i)=>xs[i]+','+y(p.v).toFixed(1)).join(' ');
+  const minimo=Math.min(...pts.map(p=>p.v)); const alerta=minimo<0?`<text x="40" y="26" font-size="11" fill="#dc2626">⚠ o saldo previsto fica negativo em ${esc(mesAnoLabel(pts.find(p=>p.v<0).k+'-01'))}</text>`:'';
+  return `<div class="card"><h2>Previsão — próximos 3 meses</h2>
+    <svg viewBox="0 0 420 180" width="100%" role="img" aria-label="Saldo previsto"><g font-size="10" fill="#6b7280"><line x1="30" y1="${y(0).toFixed(1)}" x2="410" y2="${y(0).toFixed(1)}" stroke="#c33" stroke-dasharray="3 3"/><text x="0" y="${(y(0)+3).toFixed(1)}">0</text>
+    <polyline points="${linha}" fill="none" stroke="#2563eb" stroke-width="3"/>${todos.map((p,i)=>`<circle cx="${xs[i]}" cy="${y(p.v).toFixed(1)}" r="4" fill="#2563eb"><title>${esc(fmt(p.v))}</title></circle><text x="${xs[i]-14}" y="172">${i?MESES_ABR[+p.k.slice(5)-1]:'hoje'}</text>`).join('')}</g>${alerta}</svg>
+    <p class="small" style="margin:4px 0 0;">Saldo em contas hoje + entradas previstas (NFs com vencimento) − saídas previstas (contas e equipe aprovada). Detalhe completo em "Fluxo de caixa projetado", mais abaixo.</p></div>`;
+}
+function dashObrasAtencaoCard(obras){
+  const hoje=hojeISO();
+  const itens=obras.filter(o=>(o.status||'andamento')!=='cancelada').map(o=>{
+    const es=resumoEtapasObra(o); let rec=0,fat=0,afat=0,venc=0,diasMax=0,emitir=0;
+    es.forEach(e=>{ rec+=Math.min(e.recebido,e.valor); if(e.saldo>0.005){ if(e.nfNumero||e.nfData) fat+=e.saldo; else afat+=e.saldo; if(e.vencimento&&e.vencimento<hoje&&!e.pago){ venc++; diasMax=Math.max(diasMax,Math.round((new Date(hoje)-new Date(e.vencimento))/864e5)); } if(e.status==='pronto'&&!e.nfNumero&&!e.nfData&&!e.pago) emitir++; } });
+    const semEq=!(o.equipe||[]).length; const sev=venc?3:(emitir?2:(semEq?1:0));
+    return {o,rec,fat,afat,venc,diasMax,emitir,semEq,sev,tot:rec+fat+afat};
+  }).filter(x=>x.sev>0).sort((a,b)=>b.sev-a.sev||b.diasMax-a.diasMax);
+  const linha=x=>{ const t=x.tot||1; const cor=x.sev>=3?'#dc2626':'#f59e0b';
+    const badge=x.venc?`<span class="dBdg">${x.venc} vencida${x.venc>1?'s':''}</span>`:(x.emitir?`<span class="dBdg or">a emitir NF</span>`:`<span class="dBdg or">sem equipe</span>`);
+    const txt=x.venc?`vencida há ${x.diasMax} dia${x.diasMax===1?'':'s'}`:(x.emitir?'etapa pronta para emitir NF':'sem equipe lançada');
+    return `<div class="dObra dashObraLin" data-o="${esc(x.o.id)}"><div><span class="dDot" style="background:${cor}"></span><span class="nm">${esc(x.o.nomeObra)}</span><div class="cd">${esc(x.o.codigo||'')} · ${esc((x.o.cliente||{}).nome||'')}</div></div>
+      <div><div class="dBar"><i style="width:${x.rec/t*100}%;background:#16a34a"></i><i style="width:${x.fat/t*100}%;background:#f59e0b"></i></div><div class="cd">${txt}</div></div><div>${badge}</div></div>`; };
+  const topo=itens.slice(0,6), resto=itens.length-topo.length;
+  return `<div class="card"><h2>Obras que precisam de atenção <span class="small" style="font-weight:400;">(${itens.length} de ${obras.length})</span></h2>
+    <div class="dLeg"><span><b style="background:#16a34a"></b>Recebido</span><span><b style="background:#f59e0b"></b>Faturado a receber</span><span><b style="background:#cbd5e1"></b>A faturar</span></div>
+    ${topo.map(linha).join('')||'<p class="small" style="margin:6px 0 0;">✅ Nenhuma obra com pendência agora.</p>'}
+    ${resto>0?`<p class="small" style="margin:8px 0 0;">+ ${resto} obra(s) com pendências menores — veja na tabela completa abaixo.</p>`:''}</div>`;
+}
 function dashKpisTopo(){
   const ind=indicadoresFinanceiros();
   const k=(t,v,c)=>`<div class="kpi ${c||''}"><div class="k">${t}</div><div class="v">${fmt(v)}</div></div>`;
@@ -2571,11 +2683,15 @@ function dashboardView(){
   const pend=aprovacoesPendentes(); const pendTot=pend.reduce((x,y)=>x+y.valor,0);
   const pendCard=pend.length?`<div class="aviso" style="justify-content:space-between;border-color:#f59e0b;"><span>⏳ <b>${pend.length}</b> entrega(s) da equipe aguardando a sua aprovação — ${fmt(pendTot)}</span><button class="btn goAprov">Revisar agora</button></div>`:'';
   return `
-  ${dashKpisTopo()}
+  ${dashSaldoHero(ind)}
+  ${dashContadores()}
   ${pendCard}
-  ${dashAcoesCard()}
+  <div id="dashAcoes">${dashAcoesCard()}</div>
+  ${dashPendenciasCard()}
   ${dashFiltroBar(obrasTodas.length,obras.length)}
-  ${totaisSimplesCard(obras)}
+  ${dashObrasAtencaoCard(obras)}
+  <div class="dGrid2">${dashEntradasSaidasCard()}${dashPrevisaoCard(ind)}</div>
+  <details class="dMais" id="dashTabelaObras"><summary>Ver todas as ${obras.length} obras (tabela completa)</summary>${totaisSimplesCard(obras)}</details>
   <div class="card">
     <h2>Caixa e cobranças — hoje</h2>
     <div class="grid3">
@@ -4413,6 +4529,8 @@ function attachMain(){
     const dE=document.getElementById('dashEmp'); if(dE) dE.onchange=e=>{FILTER_DASH_EMP=e.target.value;render();};
     const dL=document.getElementById('dashLimpar'); if(dL) dL.onclick=()=>{FILTER_DASH_BUSCA='';FILTER_DASH_STATUS='';FILTER_DASH_EMP='';FILTER_DASH_SEL=[];FILTER_FAT_MES='';FILTER_FAT_STATUS='';render();};
     document.querySelectorAll('.dashAcaoLin').forEach(r=>r.onclick=()=>{ SEL_RESUMO=r.dataset.o; TAB='resumo'; render(); window.scrollTo(0,0); });
+    document.querySelectorAll('.dGoto').forEach(b=>b.onclick=()=>{ const el=document.getElementById(b.dataset.a); if(!el) return; if(el.tagName==='DETAILS') el.open=true; el.scrollIntoView({behavior:'smooth',block:'start'}); });
+    document.querySelectorAll('.dashObraLin').forEach(r=>r.onclick=()=>{ OPEN_OBRA=r.dataset.o; TAB='obras'; render(); window.scrollTo(0,0); });
     const ga=document.querySelector('.goAprov'); if(ga) ga.onclick=()=>{TAB='aprovacoes';render();};
     const fMes=document.getElementById('filterFatMes'); if(fMes) fMes.onchange=e=>{FILTER_FAT_MES=e.target.value;render();};
     const fEt=document.getElementById('filterFatEtapa'); if(fEt) fEt.onchange=e=>{FILTER_FAT_ETAPA=e.target.value;render();};
